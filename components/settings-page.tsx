@@ -44,6 +44,11 @@ const SettingsAppAccess = dynamic(
   { ssr: false, loading: () => <div className="settings-lazy-placeholder" aria-busy="true">Loading app access…</div> },
 );
 
+const McpSettingsCard = dynamic(
+  () => import("@/components/settings/mcp-settings-card").then((module) => module.McpSettingsCard),
+  { ssr: false, loading: () => <div className="settings-lazy-placeholder" aria-busy="true">Loading MCP settings…</div> },
+);
+
 type Context = {
   workspaceId: string | null;
   workspaceName?: string | null;
@@ -645,6 +650,7 @@ export function SettingsPage({ section }: Readonly<{ section: SettingsTab }>) {
       {section === "data" ? (
         <>
           <SettingsPrivacyControls view="data" />
+          <McpSettingsCard workspaceId={workspaceId} />
           {renderPublicShareSettings()}
           <DataImportSection workspaceId={workspaceId} baseCurrency={baseCurrency} />
         </>

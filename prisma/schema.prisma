@@ -47,6 +47,7 @@ model User {
   askNestMemories          AskNestMemory[]
   askNestUsageDaily        AskNestUsageDaily[]
   cioStrategyReports       CioStrategyReport[]       @relation("CioStrategyReportCreator")
+  mcpAccessTokens          McpAccessToken[]
 }
 
 model Account {
@@ -165,6 +166,7 @@ model Workspace {
   transactionAgentDrafts     TransactionAgentDraft[]
   askNestMemories            AskNestMemory[]
   askNestUsageDaily          AskNestUsageDaily[]
+  mcpAccessTokens            McpAccessToken[]
 
   @@index([publicNetWorthToken])
 }
@@ -1536,4 +1538,23 @@ model PushSubscription {
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, updatedAt])
+}
+
+model McpAccessToken {
+  id          String    @id @default(cuid())
+  workspaceId String
+  userId      String
+  name        String    @db.NVarChar(120)
+  tokenPrefix String    @db.VarChar(24)
+  tokenHash   String    @unique @db.VarChar(64)
+  scope       String    @default("READ") @db.VarChar(16)
+  expiresAt   DateTime?
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, revokedAt, createdAt])
+  @@index([userId, revokedAt])
 }

@@ -60,6 +60,7 @@
     "@azure/core-auth": "1.10.1",
     "@azure/identity": "^4.13.1",
     "@azure/search-documents": "^13.0.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@prisma/client": "^6.16.3",
     "@react-pdf/renderer": "^4.5.1",
     "@simplewebauthn/browser": "^13.3.0",

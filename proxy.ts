@@ -103,7 +103,8 @@ export function proxy(request: NextRequest) {
     return applySecurityHeaders(redirect, csp, false, noIndex);
   }
 
-  if (isApi && unsafeMethod) {
+  const isMcpEndpoint = request.nextUrl.pathname === "/api/mcp";
+  if (isApi && unsafeMethod && !isMcpEndpoint) {
     const origin = request.headers.get("origin");
     const fetchSite = request.headers.get("sec-fetch-site");
     if ((origin && origin !== canonicalOrigin(request)) || (!origin && fetchSite === "cross-site")) {
