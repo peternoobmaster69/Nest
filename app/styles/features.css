@@ -288,8 +288,8 @@
   color: var(--text-primary);
 }
 
-.sb-user-menu-logout,
-.sb-user-menu-logout .sb-user-menu-icon {
+.sb-user-menu-item.sb-user-menu-logout,
+.sb-user-menu-item.sb-user-menu-logout .sb-user-menu-icon {
   color: var(--danger);
 }
 
