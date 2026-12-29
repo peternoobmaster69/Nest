@@ -27,7 +27,9 @@ function canonicalValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalValue);
   if (value && typeof value === "object") {
     const record = value as Record<string, unknown>;
-    return Object.fromEntries(Object.keys(record).sort().map((key) => [key, canonicalValue(record[key])]));
+    // Receipt hashes use ordinal key order, independent of a server's locale.
+    const keys = Object.keys(record).sort((left, right) => left < right ? -1 : Number(left > right));
+    return Object.fromEntries(keys.map((key) => [key, canonicalValue(record[key])]));
   }
   return value;
 }
