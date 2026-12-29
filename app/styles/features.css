@@ -16510,3 +16510,214 @@ label.auto-rule-section-label {
 .admin-section-nav { display: flex; gap: var(--space-2); border-bottom: 1px solid var(--border-subtle); padding-bottom: var(--space-3); }
 .admin-section-nav a { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); padding: 9px 14px; border-radius: var(--r-sm); font-weight: 600; text-decoration: none; }
 .admin-section-nav a[aria-current="page"] { color: var(--brand-600); background: var(--success-bg); }
+
+/* ============================================================
+   MCP SERVER & ACCESS TOKENS (settings)
+   ============================================================ */
+
+.mcp-settings-card {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.mcp-settings-card .gmail-alerts-header {
+  margin-bottom: 0;
+}
+
+.mcp-endpoint-row {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--r-md);
+  background: var(--color-surface-subtle);
+}
+
+.mcp-endpoint {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mcp-endpoint code,
+.mcp-secret {
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.mcp-section {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.mcp-section-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.mcp-section-count {
+  display: inline;
+  font-size: var(--text-sm);
+  font-weight: normal;
+}
+
+.mcp-token-form {
+  align-items: start;
+}
+
+.mcp-token-submit {
+  align-self: end;
+}
+
+.mcp-field-hint {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.mcp-new-token {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--warning);
+  border-radius: var(--r-md);
+  background: var(--warning-bg);
+}
+
+.mcp-new-token-header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--warning);
+}
+
+.mcp-new-token-header > div {
+  display: grid;
+  gap: 2px;
+}
+
+.mcp-secret-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--r-sm);
+  background: var(--color-surface);
+}
+
+.mcp-secret {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.mcp-snippet {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.mcp-snippet-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.mcp-snippet-code {
+  margin: 0;
+  padding: var(--space-3);
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--r-sm);
+  background: var(--color-surface);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.mcp-new-token-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.mcp-token-groups {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.mcp-token-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mcp-token-row {
+  padding: var(--space-3) 0;
+}
+
+.mcp-token-row + .mcp-token-row {
+  border-top: 1px solid var(--color-border);
+}
+
+.mcp-token-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mcp-token-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-primary);
+}
+
+.mcp-token-copy .settings-muted-message {
+  font-size: var(--text-sm);
+}
+
+.mcp-token-inactive > summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.mcp-token-inactive[open] > summary {
+  margin-bottom: var(--space-1);
+}
+
+.mcp-token-inactive .mcp-token-row {
+  opacity: 0.75;
+}
+
+.mcp-empty-state {
+  display: grid;
+  gap: 4px;
+  padding: var(--space-4);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--r-md);
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .mcp-token-row,
+  .mcp-endpoint-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  .mcp-token-revoke {
+    justify-self: start;
+  }
+}

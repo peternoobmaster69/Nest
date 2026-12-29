@@ -45,14 +45,14 @@ function element(nextWorkspaceId = workspaceId) {
 }
 function show(nextWorkspaceId = workspaceId) { return ui.render(element(nextWorkspaceId)); }
 const calls = (method) => requests.filter((request) => request.method === method);
-const row = (view, name) => ui.within(view.getByText(name, { exact: true }).closest(".settings-row"));
+const row = (view, name) => ui.within(view.getByText(name, { selector: "strong" }).closest(".settings-row"));
 async function loaded(view) { await view.findByText("No MCP tokens created for this workspace yet."); }
 async function submit(view, name = " Desktop assistant ") {
   ui.fireEvent.change(view.getByLabelText("Token name"), { target: { value: name } });
   ui.fireEvent.submit(view.getByLabelText("Token name").closest("form"));
 }
 async function confirmRevoke(view, name = "Desktop assistant") {
-  ui.fireEvent.click(row(view, name).getByRole("button", { name: "Revoke" }));
+  ui.fireEvent.click(row(view, name).getByRole("button", { name: `Revoke ${name}` }));
   const dialog = await view.findByRole("dialog", { name: "Revoke MCP token" });
   assert.match(dialog.textContent, /Clients using it will immediately lose access/);
   ui.fireEvent.click(ui.within(dialog).getByRole("button", { name: "Revoke", exact: true }));
@@ -142,18 +142,36 @@ test("MCP token rows show creator, usage, expiry, and revoked status with the co
     token({ id: "unknown", name: "No creator", createdByName: null, createdByEmail: null }),
   ] });
   const view = show();
-  await view.findByText("Active", { exact: true });
+  await view.findByText("Active", { selector: "strong" });
   assert.ok(view.getByRole("option", { name: "Read & Write" }));
-  assert.ok(row(view, "Active").getByText("Created by: Owner (owner@example.test)"));
+  assert.ok(row(view, "Active").getByText((_, node) => node?.textContent === "nest_mcp_example… · Created by: Owner (owner@example.test)"));
+  assert.ok(row(view, "Active").getByText("Active", { selector: ".badge" }));
+  assert.ok(row(view, "Active").getByText("Read only", { selector: ".badge" }));
   assert.ok(row(view, "Active").getByText(`Last used: ${new Date(lastUsedAt).toLocaleString()} · Expires: ${new Date(expiresAt).toLocaleString()}`));
-  assert.ok(row(view, "Expired").getByText("· READ · Expired"));
-  assert.ok(row(view, "Expired").getByText("Created by: viewer@example.test"));
-  assert.ok(row(view, "Expired").getByRole("button", { name: "Revoke" }));
-  assert.ok(row(view, "Revoked").getByText("· WRITE · Revoked"));
-  assert.ok(row(view, "Revoked").getByText("Created by: Editor"));
-  assert.equal(row(view, "Revoked").queryByRole("button", { name: "Revoke" }), null);
-  assert.ok(row(view, "No creator").getByText("Created by: Unknown user"));
+  assert.ok(row(view, "Expired").getByText("Expired", { selector: ".badge" }));
+  assert.ok(row(view, "Expired").getByText((_, node) => node?.textContent === "nest_mcp_example… · Created by: viewer@example.test"));
+  assert.ok(row(view, "Expired").getByRole("button", { name: "Revoke Expired" }));
+  assert.ok(row(view, "Revoked").getByText("Revoked", { selector: ".badge" }));
+  assert.ok(row(view, "Revoked").getByText("Read & write", { selector: ".badge" }));
+  assert.ok(row(view, "Revoked").getByText((_, node) => node?.textContent === "nest_mcp_example… · Created by: Editor"));
+  assert.equal(row(view, "Revoked").queryByRole("button", { name: /Revoke/ }), null);
+  assert.ok(row(view, "No creator").getByText((_, node) => node?.textContent === "nest_mcp_example… · Created by: Unknown user"));
   assert.ok(row(view, "No creator").getByText("Last used: Never · Expires: Never"));
+  assert.ok(view.getByText("2 active"));
+  const inactive = view.getByText("Revoked & expired (2)").closest("details");
+  assert.equal(inactive.open, false);
+  assert.deepEqual(ui.within(inactive).getAllByRole("listitem").map((item) => item.querySelector("strong").textContent), ["Expired", "Revoked"]);
+});
+
+test("MCP tokens close to expiry are flagged while still counted as active", async () => {
+  const soon = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
+  responses.set("GET /api/mcp/tokens", { canCreateWriteToken: false, tokens: [token({ name: "Soon", expiresAt: soon })] });
+  const view = show();
+  await view.findByText("Soon", { exact: true });
+  assert.ok(row(view, "Soon").getByText("Expires soon", { selector: ".badge" }));
+  assert.ok(view.getByText("1 active"));
+  assert.equal(view.queryByText(/Revoked & expired/), null);
+  assert.ok(view.getByText("Write tokens require the Editor role or higher in this workspace."));
 });
 
 test("MCP token creation submits trimmed READ settings once, shows the secret, and refreshes only this workspace", async () => {
@@ -177,6 +195,19 @@ test("MCP token creation submits trimmed READ settings once, shows the secret, a
   assert.equal(calls("GET").length, 2);
   const raw = view.getByText(rawToken, { exact: true });
   assert.equal(raw.tagName, "CODE");
+  ui.fireEvent.click(view.getByRole("button", { name: "I've saved it" }));
+  assert.equal(view.queryByText(rawToken, { exact: true }), null);
+  assert.equal(view.queryByText("Token created. Copy it now — Nest will not display it again."), null);
+});
+
+test("a freshly created MCP secret is cleared when the workspace changes", async () => {
+  const view = show();
+  await loaded(view);
+  await submit(view);
+  await view.findByText(rawToken, { exact: true });
+  view.rerender(element("other workspace"));
+  await ui.waitFor(() => assert.equal(view.queryByText(rawToken, { exact: true }), null));
+  assert.equal(view.queryByRole("region", { name: "New MCP token" }), null);
 });
 
 test("authorized MCP token creation submits WRITE scope with no expiration", async () => {
@@ -211,13 +242,13 @@ test("MCP revoke cancellation keeps the token active without sending a mutation"
   responses.set("GET /api/mcp/tokens", { tokens: [token()], canCreateWriteToken: true });
   const view = show();
   await view.findByText("Desktop assistant", { exact: true });
-  ui.fireEvent.click(row(view, "Desktop assistant").getByRole("button", { name: "Revoke" }));
+  ui.fireEvent.click(row(view, "Desktop assistant").getByRole("button", { name: "Revoke Desktop assistant" }));
   const dialog = await view.findByRole("dialog", { name: "Revoke MCP token" });
   assert.match(dialog.textContent, /Desktop assistant.*nest_mcp_example/);
   await ui.act(async () => ui.fireEvent.click(ui.within(dialog).getByRole("button", { name: "Cancel" })));
   assert.equal(view.queryByRole("dialog"), null);
   assert.equal(calls("DELETE").length, 0);
-  assert.ok(row(view, "Desktop assistant").getByRole("button", { name: "Revoke" }));
+  assert.ok(row(view, "Desktop assistant").getByRole("button", { name: "Revoke Desktop assistant" }));
 });
 
 test("confirmed MCP revocation encodes identifiers, disables duplicate actions, and refreshes token status", async () => {
@@ -229,15 +260,17 @@ test("confirmed MCP revocation encodes identifiers, disables duplicate actions, 
   const view = show();
   await view.findByText(record.name, { exact: true });
   await confirmRevoke(view);
-  await ui.waitFor(() => assert.equal(row(view, record.name).getByRole("button", { name: "Revoke" }).disabled, true));
+  await ui.waitFor(() => assert.equal(row(view, record.name).getByRole("button", { name: `Revoke ${record.name}` }).disabled, true));
+  assert.ok(row(view, record.name).getByText("Revoking..."));
   assert.equal(calls("DELETE").length, 1);
   assert.equal(calls("DELETE")[0].parsed.pathname, path);
   assert.equal(calls("DELETE")[0].parsed.searchParams.get("workspaceId"), workspaceId);
   responses.set("GET /api/mcp/tokens", { tokens: [{ ...record, revokedAt: "2026-12-30T00:00:00.000Z" }], canCreateWriteToken: true });
   await ui.act(async () => pending.resolve({ revoked: true }));
   await view.findByText("MCP token revoked.");
-  await view.findByText("· READ · Revoked");
-  assert.equal(row(view, record.name).queryByRole("button", { name: "Revoke" }), null);
+  await view.findByText("Revoked", { selector: ".badge" });
+  assert.equal(row(view, record.name).queryByRole("button", { name: /Revoke/ }), null);
+  assert.ok(view.getByText("No active tokens. Revoked and expired tokens are listed below."));
   assert.deepEqual(invalidations, [["mcp-tokens", workspaceId]]);
 });
 
@@ -252,7 +285,8 @@ for (const [reason, failure, message] of [
     await view.findByText("Desktop assistant", { exact: true });
     await confirmRevoke(view);
     await view.findByText(message);
-    assert.equal(row(view, "Desktop assistant").getByRole("button", { name: "Revoke" }).disabled, false);
+    assert.equal(row(view, "Desktop assistant").getByRole("button", { name: "Revoke Desktop assistant" }).disabled, false);
+    assert.equal(view.getByText(message).closest("output").getAttribute("role"), "alert");
     assert.deepEqual(invalidations, []);
   });
 }
@@ -281,6 +315,9 @@ test("MCP copy actions produce exact endpoint, secret, and client JSON while sta
   await ui.act(async () => copyTimeouts[2]());
   assert.ok(view.getByRole("button", { name: "Copy JSON" }));
   assert.equal(view.queryByRole("button", { name: "Copied" }), null);
+  ui.fireEvent.click(view.getByRole("button", { name: "Copy command" }));
+  await ui.waitFor(() => assert.equal(clipboardWrites.length, 4));
+  assert.equal(clipboardWrites[3], `claude mcp add --transport http nest ${ui.window.location.origin}/api/mcp --header "Authorization: Bearer ${rawToken}"`);
 });
 
 test("MCP clipboard failure reports a useful message without a copied indicator", async () => {
