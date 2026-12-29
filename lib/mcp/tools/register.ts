@@ -4,6 +4,7 @@ import type { WorkspaceRole } from "@/lib/workspace-roles";
 import { logEvent } from "@/lib/observability/logger";
 import { assertMcpWriteAccess, beginMcpAuditLog, finishMcpAuditLog } from "../auth";
 import { McpAccessError, mcpErrorResult, mcpJsonResult, type McpAuthContext } from "../contracts";
+import { createMcpWritePreview, McpWriteConfirmationSchema, verifyMcpWriteConfirmation } from "../confirmation";
 
 type ToolShape = Record<string, z.ZodType>;
 
@@ -71,13 +72,14 @@ export function registerWriteTool<S extends ToolShape>(
   if (!ctx.canWrite) return;
   const minimumRole = spec.minimumRole ?? "EDITOR";
   if (minimumRole === "OWNER" && ctx.role !== "OWNER") return;
+  if ("confirmation" in spec.inputSchema) throw new Error("MCP write tools reserve the confirmation input field.");
 
   (server.registerTool as (...params: unknown[]) => unknown)(
     spec.name,
     {
       title: spec.title,
-      description: spec.description,
-      inputSchema: spec.inputSchema,
+      description: `${spec.description} First call returns a preview without applying changes. Show the preview to the user and obtain explicit approval, then repeat with unchanged arguments and confirmation: { token: confirmationToken, confirmed: true }.`,
+      inputSchema: { ...spec.inputSchema, confirmation: McpWriteConfirmationSchema.optional() },
       annotations: {
         readOnlyHint: false,
         destructiveHint: spec.destructive ?? false,
@@ -87,16 +89,20 @@ export function registerWriteTool<S extends ToolShape>(
     },
     async (args: Record<string, unknown>) => {
       let auditLogId: string;
+      const { confirmation, ...toolArgs } = args;
       try {
         assertMcpWriteAccess(ctx, minimumRole);
-        auditLogId = await beginMcpAuditLog(ctx, spec.name);
+        if (confirmation === undefined) return mcpJsonResult(createMcpWritePreview(ctx, spec, toolArgs));
+        const approved = McpWriteConfirmationSchema.parse(confirmation);
+        const confirmationId = verifyMcpWriteConfirmation(ctx, spec.name, toolArgs, approved.token);
+        auditLogId = await beginMcpAuditLog(ctx, spec.name, confirmationId);
       } catch (error) {
         return mcpErrorResult(error);
       }
 
       let mutation: Awaited<ReturnType<typeof spec.handler>>;
       try {
-        mutation = await spec.handler(args as z.infer<z.ZodObject<S>>);
+        mutation = await spec.handler(toolArgs as z.infer<z.ZodObject<S>>);
       } catch (error) {
         const recorded = await finishMcpAuditLog(ctx, spec.name, auditLogId, "FAILED", {
           errorCode: error instanceof McpAccessError ? error.code : "TOOL_ERROR",

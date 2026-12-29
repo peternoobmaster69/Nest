@@ -9,8 +9,17 @@ import { registerRewardsNotesLegacyTools } from "./tools/rewards-notes-legacy";
 
 export const NEST_MCP_SERVER_INFO = {
   name: "nest-finance",
-  version: "1.0.0",
+  version: "2.0.0",
 };
+
+const WRITE_INSTRUCTIONS = [
+  "Every write tool first returns a preview of the requested changes without applying them.",
+  "Show the preview to the user and obtain explicit approval before repeating the same tool and arguments with confirmation: { token: confirmationToken, confirmed: true }.",
+  "Confirmation tokens expire after ten minutes and can be used only once. Changed arguments require a new preview and approval.",
+  "Previews describe the exact request; they do not simulate the mutation or calculate before/after balances. Use read tools for current data.",
+  "After a lost response or a used-confirmation error, check current records and audit outcomes before requesting another preview; never repeat an uncertain or completed mutation automatically.",
+  "Use create_transaction/correct_transaction/reverse_transaction for ledger mutations so sub-account balances and posting history stay consistent.",
+].join(" ");
 
 export function createNestMcpServer(ctx: McpAuthContext): McpServer {
   const server = new McpServer(NEST_MCP_SERVER_INFO, {
@@ -19,7 +28,7 @@ export function createNestMcpServer(ctx: McpAuthContext): McpServer {
       "All monetary values stored in Nest are integer cents (e.g. 1250 = 12.50).",
       "Always preserve workspace scoping. Never assume or fabricate balances; call the read tools for authoritative totals.",
       ctx.canWrite
-        ? "Write tools are enabled for this token. Use create_transaction/correct_transaction/reverse_transaction for ledger mutations so sub-account balances and posting history stay consistent."
+        ? WRITE_INSTRUCTIONS
         : "This connection is read-only. Create a WRITE token in Nest Settings to enable mutations.",
     ].join(" "),
   });

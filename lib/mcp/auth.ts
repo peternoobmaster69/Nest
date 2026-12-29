@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { normalizeCurrency } from "@/lib/currency";
 import { ensureDatabaseReady } from "@/lib/database-readiness";
 import { prisma } from "@/lib/prisma";
@@ -181,10 +182,13 @@ function mcpAuditDetails(
   return serialized;
 }
 
-export async function beginMcpAuditLog(ctx: McpAuthContext, toolName: string): Promise<string> {
+export async function beginMcpAuditLog(ctx: McpAuthContext, toolName: string, confirmationId: string): Promise<string> {
   try {
     const record = await prisma.workspaceAuditLog.create({
       data: {
+        // The unique receipt ID is the durable, atomic claim shared by all
+        // server instances. Never remove or replace it with an upsert.
+        id: confirmationId,
         workspaceId: ctx.workspaceId,
         actorUserId: ctx.userId,
         action: "MCP_TOOL_WRITE",
@@ -194,6 +198,9 @@ export async function beginMcpAuditLog(ctx: McpAuthContext, toolName: string): P
     });
     return record.id;
   } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw new McpAccessError(409, "This MCP confirmation has already been used. Do not repeat the mutation; inspect the current data and its audit record.", "CONFIRMATION_USED");
+    }
     logEvent("error", "mcp.audit.start_failed", { workspaceId: ctx.workspaceId, tool: toolName, error });
     throw new McpAccessError(503, "MCP audit logging is unavailable. No changes were made.", "AUDIT_UNAVAILABLE");
   }
