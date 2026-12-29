@@ -11,7 +11,6 @@ import {
   reverseLedgerTransaction,
 } from "@/lib/domains/ledger";
 import { prisma } from "@/lib/prisma";
-import { resolveReceivableSourceWorkspace } from "@/lib/receivable-source";
 import {
   McpAccessError,
   McpDateTimeSchema,
@@ -24,6 +23,15 @@ import {
   type McpAuthContext,
 } from "../contracts";
 import { registerReadTool, registerWriteTool } from "./register";
+
+async function assertAccountTypeInWorkspace(workspaceId: string, accountTypeId?: string | null) {
+  if (accountTypeId == null) return;
+  const accountType = await prisma.accountType.findFirst({
+    where: { id: accountTypeId, workspaceId },
+    select: { id: true },
+  });
+  if (!accountType) throw new McpAccessError(404, "Account type not found in workspace.", "NOT_FOUND");
+}
 
 export function registerCoreFinanceTools(server: McpServer, ctx: McpAuthContext) {
   registerReadTool(server, {
@@ -64,7 +72,7 @@ export function registerCoreFinanceTools(server: McpServer, ctx: McpAuthContext)
   registerReadTool(server, {
     name: "list_collaborators",
     title: "List Collaborators & Pending Invites",
-    description: "List workspace members and pending invitation metadata (token hashes are excluded).",
+    description: "List workspace members. Pending invitation metadata is available only to workspace owners (token hashes are excluded).",
     inputSchema: {},
     handler: async () => {
       const [members, invites] = await Promise.all([
@@ -75,7 +83,7 @@ export function registerCoreFinanceTools(server: McpServer, ctx: McpAuthContext)
           },
           orderBy: { createdAt: "asc" },
         }),
-        prisma.workspaceInvite.findMany({
+        ctx.role === "OWNER" ? prisma.workspaceInvite.findMany({
           where: { workspaceId: ctx.workspaceId, status: "PENDING" },
           select: {
             id: true,
@@ -87,13 +95,13 @@ export function registerCoreFinanceTools(server: McpServer, ctx: McpAuthContext)
             invitedById: true,
           },
           orderBy: { createdAt: "desc" },
-        }),
+        }) : Promise.resolve([]),
       ]);
       return { members, pendingInvites: invites };
     },
   });
 
-  registerReadTool(server, {
+  if (ctx.role === "OWNER") registerReadTool(server, {
     name: "list_audit_logs",
     title: "List Workspace Audit Logs",
     description: "List workspace audit log entries for security, configuration, and MCP activity inspection.",
@@ -224,6 +232,7 @@ export function registerCoreFinanceTools(server: McpServer, ctx: McpAuthContext)
       isFromFamily: z.boolean().optional(),
     },
     handler: async (args) => {
+      await assertAccountTypeInWorkspace(ctx.workspaceId, args.accountTypeId);
       const created = await prisma.financialAccount.create({
         data: {
           workspaceId: ctx.workspaceId,
@@ -260,6 +269,7 @@ export function registerCoreFinanceTools(server: McpServer, ctx: McpAuthContext)
         select: { id: true },
       });
       if (!existing) throw new McpAccessError(404, "Financial account not found.", "NOT_FOUND");
+      await assertAccountTypeInWorkspace(ctx.workspaceId, args.accountTypeId);
       const { id, ...patch } = args;
       const updated = await prisma.financialAccount.update({ where: { id }, data: patch });
       return { data: updated, targetId: updated.id, summary: `Updated account ${updated.name}` };
@@ -800,10 +810,25 @@ export function registerCoreFinanceTools(server: McpServer, ctx: McpAuthContext)
       status: z.enum(["OPEN", "PARTIAL", "PAID", "VOID"]).optional(),
     },
     handler: async (args) => {
-      const sourceWorkspaceId = await resolveReceivableSourceWorkspace({
-        accountId: args.accountId ?? null,
-        budgetId: args.budgetId ?? undefined,
-      });
+      const accountId = args.accountId ?? null;
+      const budgetId = args.budgetId ?? null;
+      if (budgetId && !accountId) {
+        throw new McpAccessError(400, "Select a deduction account before selecting a sub-account.", "INVALID_INPUT");
+      }
+      if (accountId) {
+        const account = await prisma.financialAccount.findFirst({
+          where: { id: accountId, workspaceId: ctx.workspaceId, kind: "BANK", isActive: true },
+          select: { id: true },
+        });
+        if (!account) throw new McpAccessError(404, "Active deduction bank account not found in workspace.", "NOT_FOUND");
+      }
+      if (budgetId && accountId) {
+        const budget = await prisma.budgetEnvelope.findFirst({
+          where: { id: budgetId, workspaceId: ctx.workspaceId, accountId, isActive: true },
+          select: { id: true },
+        });
+        if (!budget) throw new McpAccessError(404, "Active deduction sub-account not found for this bank account.", "NOT_FOUND");
+      }
       const created = await prisma.receivable.create({
         data: {
           workspaceId: ctx.workspaceId,
@@ -813,11 +838,11 @@ export function registerCoreFinanceTools(server: McpServer, ctx: McpAuthContext)
           transactionDate: args.transactionDate ? parseMcpDateInput(args.transactionDate, "transactionDate") : null,
           remarkTogether: args.remarks ?? null,
           notes: args.notes ?? null,
-          accountId: sourceWorkspaceId === ctx.workspaceId ? args.accountId ?? null : null,
-          budgetId: sourceWorkspaceId === ctx.workspaceId ? args.budgetId ?? null : null,
-          sourceWorkspaceId,
-          sourceAccountId: args.accountId ?? null,
-          sourceBudgetId: args.budgetId ?? null,
+          accountId,
+          budgetId,
+          sourceWorkspaceId: accountId ? ctx.workspaceId : null,
+          sourceAccountId: accountId,
+          sourceBudgetId: budgetId,
           status: args.status ?? "OPEN",
         },
       });

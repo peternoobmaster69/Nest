@@ -320,7 +320,7 @@ export function registerCardsAndAlertsTools(server: McpServer, ctx: McpAuthConte
     description: "Update the parseStatus or failureReason on a staged card alert.",
     inputSchema: {
       id: z.string().min(1),
-      parseStatus: z.enum(["PENDING", "PARSED", "IGNORED", "FAILED"]),
+      parseStatus: z.enum(["PENDING", "PARSED", "PROCESSING", "PROCESSED", "DUPLICATE", "FAILED"]),
       failureReason: z.string().max(500).nullable().optional(),
     },
     idempotent: true,

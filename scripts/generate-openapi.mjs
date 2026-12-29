@@ -40,7 +40,7 @@ import {
 const root = resolve(import.meta.dirname, "..");
 const apiRoot = resolve(root, "app", "api");
 const outputPath = resolve(root, "generated", "openapi.json");
-const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
+const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
 const schemaRegistry = {
   BulkImportSchema,
   ImportMaybankSchema,
@@ -302,16 +302,66 @@ function routeMetadata(source, file) {
 
 function successStatusFor(method, path, cioContract) {
   if (cioContract?.successStatus) return cioContract.successStatus;
+  if (method === "POST" && path === "/api/mcp/tokens") return "201";
   if (!path.startsWith("/api/admin/agents")) return "200";
   if (method === "DELETE") return "204";
   if (method === "POST" && (path.endsWith("/examples") || path.endsWith("/fine-tuning"))) return "201";
   return "200";
 }
 
-function operationSecurity(path) {
+function operationSecurity(path, method) {
+  if (path === "/api/mcp") return method === "POST" ? [{ mcpBearer: [] }] : [];
   if (path === "/api/auth/{nextauth}" || path.startsWith("/api/public/") || path.startsWith("/api/passkeys/authenticate/")) return [];
   if (path.startsWith("/api/cron/")) return [{ cronSecret: [] }];
   return [{ sessionCookie: [] }, { secureSessionCookie: [] }];
+}
+
+function mcpJsonRpcResponse(description, headers) {
+  return {
+    description,
+    ...(headers ? { headers } : {}),
+    content: { "application/json": { schema: { $ref: "#/components/schemas/McpJsonRpcMessage" } } },
+  };
+}
+
+function addMcpContract(operation, method) {
+  const forbidden = mcpJsonRpcResponse("The request origin or token owner's workspace access is not permitted");
+  if (method !== "POST") {
+    const status = method === "OPTIONS" ? "204" : "405";
+    operation.summary = method === "OPTIONS" ? "Inspect MCP transport and browser access options" : "Reject unsupported stateless MCP session operations";
+    operation.responses = {
+      [status]: {
+        ...(method === "OPTIONS" ? { description: "Allowed transport and browser access options" } : mcpJsonRpcResponse("Stateless MCP accepts POST requests only")),
+        headers: { Allow: { schema: { type: "string", const: "POST, OPTIONS" } } },
+      },
+      "403": forbidden,
+    };
+    return;
+  }
+
+  operation.summary = "Execute a stateless MCP JSON-RPC message";
+  operation.description = "Requires a workspace-scoped MCP Bearer token; browser session cookies are not accepted. READ tokens expose read-only tools. WRITE tokens also require the token owner's live EDITOR or OWNER role for mutations. Browser origins must be permitted by the server.";
+  operation.parameters.push(
+    { name: "Accept", in: "header", required: true, schema: { type: "string", const: "application/json, text/event-stream" } },
+    { name: "MCP-Protocol-Version", in: "header", required: false, description: "Negotiated MCP protocol version for requests after initialization.", schema: { type: "string" } },
+  );
+  operation.requestBody = {
+    required: true,
+    content: { "application/json": { schema: { $ref: "#/components/schemas/McpJsonRpcMessage" } } },
+  };
+  operation.responses = {
+    "200": mcpJsonRpcResponse("MCP JSON-RPC response; tool errors are returned in the tool result"),
+    "202": { description: "MCP notification or response accepted; no response body" },
+    "400": mcpJsonRpcResponse("Invalid JSON-RPC message or MCP protocol version"),
+    "401": mcpJsonRpcResponse("A valid, unexpired, unrevoked MCP Bearer token is required", {
+      "WWW-Authenticate": { schema: { type: "string", example: 'Bearer realm="nest-mcp"' } },
+    }),
+    "403": forbidden,
+    "406": mcpJsonRpcResponse("The Accept header must include application/json and text/event-stream"),
+    "415": mcpJsonRpcResponse("Content-Type must be application/json"),
+    "429": { $ref: "#/components/responses/RateLimited" },
+    "500": mcpJsonRpcResponse("Internal MCP server error"),
+  };
 }
 
 function addCioContract(operation, contract) {
@@ -387,7 +437,7 @@ function operationFor({ method, file, schemaNames, path }) {
   const operation = {
     operationId: `${method.toLowerCase()}_${path.replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "")}`,
     tags: [path.split("/")[2] || "api"],
-    security: operationSecurity(path),
+    security: operationSecurity(path, method),
     parameters: params,
     responses: {
       [successStatus]: successResponse,
@@ -421,6 +471,7 @@ function operationFor({ method, file, schemaNames, path }) {
   const registeredSchema = requestSchemaByOperation[operationKey];
   if (path === "/api/ai/transactions") addTransactionAgentContract(operation, method);
   if (acceptsJsonBody) addJsonRequestBody(operation, registeredSchema, cioContract);
+  if (path === "/api/mcp") addMcpContract(operation, method);
   return operation;
 }
 
@@ -457,7 +508,7 @@ const document = {
   info: {
     title: "Nest API",
     version: "1.0.0",
-    description: "Generated from the exported Next.js route handlers. Authentication uses the same HttpOnly NextAuth session cookie as the web application; no bearer token is accepted.",
+    description: "Generated from the exported Next.js route handlers. Web application APIs use HttpOnly NextAuth session cookies. The MCP transport uses workspace-scoped MCP Bearer tokens, and scheduler endpoints use a separate CRON_SECRET. Each operation documents its accepted authentication.",
   },
   paths,
   components: {
@@ -479,6 +530,11 @@ const document = {
         scheme: "bearer",
         description: "Scheduler-only CRON_SECRET. This is not a user API credential.",
       },
+      mcpBearer: {
+        type: "http",
+        scheme: "bearer",
+        description: "Workspace-scoped nest_mcp_ access token created in Settings. Accepted only by POST /api/mcp; token-management endpoints require the browser session cookie.",
+      },
     },
     parameters: {
       WorkspaceIdHeader: {
@@ -491,6 +547,23 @@ const document = {
     },
     schemas: {
       ApiError: errorSchema,
+      McpJsonRpcMessage: {
+        type: "object",
+        required: ["jsonrpc"],
+        description: "A JSON-RPC 2.0 request, notification, or response as defined by the negotiated MCP protocol. Notifications omit id; responses contain result or error.",
+        properties: {
+          jsonrpc: { const: "2.0" },
+          id: { type: ["string", "integer", "null"] },
+          method: { type: "string" },
+          params: { type: "object" },
+          result: {},
+          error: {
+            type: "object",
+            required: ["code", "message"],
+            properties: { code: { type: "integer" }, message: { type: "string" }, data: {} },
+          },
+        },
+      },
       ...Object.fromEntries(
         Object.entries(schemaRegistry).map(([name, schema]) => [name, openApiSchema(name, schema)]),
       ),

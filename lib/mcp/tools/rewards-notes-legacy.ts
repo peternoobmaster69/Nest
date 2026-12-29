@@ -271,6 +271,10 @@ export function registerRewardsNotesLegacyTools(server: McpServer, ctx: McpAuthC
     handler: async (args) => {
       const existing = await prisma.note.findFirst({ where: { id: args.id, workspaceId: ctx.workspaceId }, select: { id: true } });
       if (!existing) throw new McpAccessError(404, "Note not found.", "NOT_FOUND");
+      if (args.noteListId) {
+        const list = await prisma.noteList.findFirst({ where: { id: args.noteListId, workspaceId: ctx.workspaceId }, select: { id: true } });
+        if (!list) throw new McpAccessError(404, "Note list not found in workspace.", "NOT_FOUND");
+      }
       const { id, ...patch } = args;
       const updated = await prisma.note.update({ where: { id }, data: patch });
       return { data: updated, targetId: updated.id, summary: `Updated note ${updated.title}` };

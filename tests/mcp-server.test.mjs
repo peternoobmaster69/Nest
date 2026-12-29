@@ -163,14 +163,14 @@ test("parseMcpDateInput and serializeMcpValue validate dates and serialize prism
 });
 
 test("/api/mcp route returns 405 for GET/DELETE and 204 for OPTIONS", async () => {
-  const getRes = await mcpGet();
+  const getRes = await mcpGet(new Request("https://nest.example/api/mcp"));
   assert.equal(getRes.status, 405);
   assert.equal(getRes.headers.get("Cache-Control"), "no-store");
 
-  const delRes = await mcpDelete();
+  const delRes = await mcpDelete(new Request("https://nest.example/api/mcp", { method: "DELETE" }));
   assert.equal(delRes.status, 405);
 
-  const optRes = await mcpOptions();
+  const optRes = await mcpOptions(new Request("https://nest.example/api/mcp", { method: "OPTIONS" }));
   assert.equal(optRes.status, 204);
   assert.equal(optRes.headers.get("Allow"), "POST, OPTIONS");
 });

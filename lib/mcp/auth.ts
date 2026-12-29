@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { normalizeCurrency } from "@/lib/currency";
 import { ensureDatabaseReady } from "@/lib/database-readiness";
 import { prisma } from "@/lib/prisma";
+import { logEvent } from "@/lib/observability/logger";
 import { enforceDistributedRateLimit } from "@/lib/security-rate-limit";
 import { hasMinimumWorkspaceRole, normalizeWorkspaceRole, type WorkspaceRole } from "@/lib/workspace-roles";
 import {
@@ -143,27 +144,80 @@ export async function authenticateMcpRequest(request: Request): Promise<McpAuthC
   };
 }
 
-export async function recordMcpAuditLog(
+type McpAuditOutcome = "STARTED" | "SUCCEEDED" | "FAILED";
+
+type McpAuditResult = {
+  targetId?: string | null;
+  summary?: string;
+  errorCode?: string;
+};
+
+function mcpAuditDetails(
   ctx: McpAuthContext,
   toolName: string,
-  targetId?: string | null,
-  summary?: string,
+  outcome: McpAuditOutcome,
+  result: McpAuditResult = {},
 ) {
-  const details = JSON.stringify({
+  const details: Record<string, string> = {
     via: "mcp",
     tool: toolName,
     tokenId: ctx.tokenId,
     tokenName: ctx.tokenName,
-    ...(targetId ? { targetId } : {}),
-    ...(summary ? { summary } : {}),
-  }).slice(0, 1000);
+    outcome,
+    ...(outcome === "STARTED" ? {} : { completedAt: new Date().toISOString() }),
+    ...(result.targetId ? { targetId: result.targetId } : {}),
+    ...(result.summary ? { summary: result.summary } : {}),
+    ...(result.errorCode ? { errorCode: result.errorCode } : {}),
+  };
+  let serialized = JSON.stringify(details);
+  // Keep valid JSON inside WorkspaceAuditLog.details' NVARCHAR(1000) limit,
+  // including names and summaries containing JSON escape sequences.
+  for (const key of ["summary", "tokenName", "targetId", "errorCode", "tool", "tokenId"]) {
+    while (serialized.length > 1000 && details[key]?.length) {
+      details[key] = details[key].slice(0, Math.floor(details[key].length / 2));
+      serialized = JSON.stringify(details);
+    }
+  }
+  return serialized;
+}
 
-  await prisma.workspaceAuditLog.create({
-    data: {
-      workspaceId: ctx.workspaceId,
-      actorUserId: ctx.userId,
-      action: "MCP_TOOL_WRITE",
-      details,
-    },
-  }).catch(() => undefined);
+export async function beginMcpAuditLog(ctx: McpAuthContext, toolName: string): Promise<string> {
+  try {
+    const record = await prisma.workspaceAuditLog.create({
+      data: {
+        workspaceId: ctx.workspaceId,
+        actorUserId: ctx.userId,
+        action: "MCP_TOOL_WRITE",
+        details: mcpAuditDetails(ctx, toolName, "STARTED"),
+      },
+      select: { id: true },
+    });
+    return record.id;
+  } catch (error) {
+    logEvent("error", "mcp.audit.start_failed", { workspaceId: ctx.workspaceId, tool: toolName, error });
+    throw new McpAccessError(503, "MCP audit logging is unavailable. No changes were made.", "AUDIT_UNAVAILABLE");
+  }
+}
+
+export async function finishMcpAuditLog(
+  ctx: McpAuthContext,
+  toolName: string,
+  auditLogId: string,
+  outcome: Exclude<McpAuditOutcome, "STARTED">,
+  result: McpAuditResult = {},
+): Promise<boolean> {
+  try {
+    await prisma.workspaceAuditLog.update({
+      where: { id: auditLogId },
+      data: { details: mcpAuditDetails(ctx, toolName, outcome, result) },
+    });
+    return true;
+  } catch (error) {
+    logEvent("error", "mcp.audit.finish_failed", {
+      workspaceId: ctx.workspaceId, tool: toolName, auditLogId, outcome, error,
+    });
+    // The STARTED record remains durable. Its outcome is unknown; a completed
+    // financial mutation must not be reported as failed and then retried.
+    return false;
+  }
 }

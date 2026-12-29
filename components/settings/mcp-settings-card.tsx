@@ -250,6 +250,10 @@ export function McpSettingsCard({ workspaceId }: Readonly<{ workspaceId: string 
                       </span>
                     </div>
                     <div className="settings-muted-message">
+                      Created by: {token.createdByName ?? token.createdByEmail ?? "Unknown user"}
+                      {token.createdByName && token.createdByEmail ? ` (${token.createdByEmail})` : ""}
+                    </div>
+                    <div className="settings-muted-message">
                       Last used: {formatDate(token.lastUsedAt)} · Expires: {token.expiresAt ? formatDate(token.expiresAt) : "Never"}
                     </div>
                   </div>

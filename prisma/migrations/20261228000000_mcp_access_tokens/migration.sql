@@ -4,9 +4,9 @@ BEGIN TRAN;
 
 -- CreateTable
 CREATE TABLE [dbo].[McpAccessToken] (
-    [id] NVARCHAR(191) NOT NULL,
-    [workspaceId] NVARCHAR(191) NOT NULL,
-    [userId] NVARCHAR(191) NOT NULL,
+    [id] NVARCHAR(1000) NOT NULL,
+    [workspaceId] NVARCHAR(1000) NOT NULL,
+    [userId] NVARCHAR(1000) NOT NULL,
     [name] NVARCHAR(120) NOT NULL,
     [tokenPrefix] VARCHAR(24) NOT NULL,
     [tokenHash] VARCHAR(64) NOT NULL,
