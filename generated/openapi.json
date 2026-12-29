@@ -3,7 +3,7 @@
   "info": {
     "title": "Nest API",
     "version": "1.0.0",
-    "description": "Generated from the exported Next.js route handlers. Authentication uses the same HttpOnly NextAuth session cookie as the web application; no bearer token is accepted."
+    "description": "Generated from the exported Next.js route handlers. Web application APIs use HttpOnly NextAuth session cookies. The MCP transport uses workspace-scoped MCP Bearer tokens, and scheduler endpoints use a separate CRON_SECRET. Each operation documents its accepted authentication."
   },
   "paths": {
     "/api/accounts/{id}": {
@@ -6509,6 +6509,407 @@
         }
       }
     },
+    "/api/mcp": {
+      "get": {
+        "operationId": "get_api_mcp",
+        "tags": [
+          "mcp"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "403": {
+            "description": "The request origin or token owner's workspace access is not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpJsonRpcMessage"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Stateless MCP accepts POST requests only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpJsonRpcMessage"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string",
+                  "const": "POST, OPTIONS"
+                }
+              }
+            }
+          }
+        },
+        "x-source-handler": "app/api/mcp/route.ts",
+        "summary": "Reject unsupported stateless MCP session operations"
+      },
+      "post": {
+        "operationId": "post_api_mcp",
+        "tags": [
+          "mcp"
+        ],
+        "security": [
+          {
+            "mcpBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "application/json, text/event-stream"
+            }
+          },
+          {
+            "name": "MCP-Protocol-Version",
+            "in": "header",
+            "required": false,
+            "description": "Negotiated MCP protocol version for requests after initialization.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "MCP JSON-RPC response; tool errors are returned in the tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpJsonRpcMessage"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "MCP notification or response accepted; no response body"
+          },
+          "400": {
+            "description": "Invalid JSON-RPC message or MCP protocol version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpJsonRpcMessage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid, unexpired, unrevoked MCP Bearer token is required",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "example": "Bearer realm=\"nest-mcp\""
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpJsonRpcMessage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request origin or token owner's workspace access is not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpJsonRpcMessage"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "The Accept header must include application/json and text/event-stream",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpJsonRpcMessage"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpJsonRpcMessage"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "description": "Internal MCP server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpJsonRpcMessage"
+                }
+              }
+            }
+          }
+        },
+        "x-source-handler": "app/api/mcp/route.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpJsonRpcMessage"
+              }
+            }
+          }
+        },
+        "summary": "Execute a stateless MCP JSON-RPC message",
+        "description": "Requires a workspace-scoped MCP Bearer token; browser session cookies are not accepted. READ tokens expose read-only tools. WRITE tokens also require the token owner's live EDITOR or OWNER role for mutations. Browser origins must be permitted by the server."
+      },
+      "delete": {
+        "operationId": "delete_api_mcp",
+        "tags": [
+          "mcp"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "403": {
+            "description": "The request origin or token owner's workspace access is not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpJsonRpcMessage"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Stateless MCP accepts POST requests only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpJsonRpcMessage"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string",
+                  "const": "POST, OPTIONS"
+                }
+              }
+            }
+          }
+        },
+        "x-source-handler": "app/api/mcp/route.ts",
+        "summary": "Reject unsupported stateless MCP session operations"
+      },
+      "options": {
+        "operationId": "options_api_mcp",
+        "tags": [
+          "mcp"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Allowed transport and browser access options",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string",
+                  "const": "POST, OPTIONS"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request origin or token owner's workspace access is not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpJsonRpcMessage"
+                }
+              }
+            }
+          }
+        },
+        "x-source-handler": "app/api/mcp/route.ts",
+        "summary": "Inspect MCP transport and browser access options"
+      }
+    },
+    "/api/mcp/tokens/{id}": {
+      "delete": {
+        "operationId": "delete_api_mcp_tokens_id",
+        "tags": [
+          "mcp"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 191
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-source-handler": "app/api/mcp/tokens/[id]/route.ts"
+      }
+    },
+    "/api/mcp/tokens": {
+      "get": {
+        "operationId": "get_api_mcp_tokens",
+        "tags": [
+          "mcp"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-source-handler": "app/api/mcp/tokens/route.ts",
+        "x-request-schemas": [
+          "CreateMcpTokenSchema"
+        ]
+      },
+      "post": {
+        "operationId": "post_api_mcp_tokens",
+        "tags": [
+          "mcp"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Resource created"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-source-handler": "app/api/mcp/tokens/route.ts",
+        "x-request-schemas": [
+          "CreateMcpTokenSchema"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/notifications": {
       "get": {
         "operationId": "get_api_notifications",
@@ -9931,6 +10332,11 @@
         "type": "http",
         "scheme": "bearer",
         "description": "Scheduler-only CRON_SECRET. This is not a user API credential."
+      },
+      "mcpBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Workspace-scoped nest_mcp_ access token created in Settings. Accepted only by POST /api/mcp; token-management endpoints require the browser session cookie."
       }
     },
     "parameters": {
@@ -9965,6 +10371,48 @@
             "format": "uuid"
           },
           "issues": {}
+        }
+      },
+      "McpJsonRpcMessage": {
+        "type": "object",
+        "required": [
+          "jsonrpc"
+        ],
+        "description": "A JSON-RPC 2.0 request, notification, or response as defined by the negotiated MCP protocol. Notifications omit id; responses contain result or error.",
+        "properties": {
+          "jsonrpc": {
+            "const": "2.0"
+          },
+          "id": {
+            "type": [
+              "string",
+              "integer",
+              "null"
+            ]
+          },
+          "method": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object"
+          },
+          "result": {},
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "message": {
+                "type": "string"
+              },
+              "data": {}
+            }
+          }
         }
       },
       "BulkImportSchema": {
@@ -10121,315 +10569,243 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "anyOf": [
           {
-            "allOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "workspaceId": {
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
+              },
+              "action": {
+                "type": "string",
+                "const": "createTemplateItem"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "amountCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "isMonthly": {
+                "default": true,
+                "type": "boolean"
+              },
+              "destinationSubAccountId": {
+                "anyOf": [
+                  {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 191
                   },
-                  "action": {
-                    "type": "string",
-                    "const": "createTemplateItem"
+                  {
+                    "type": "null"
                   }
-                },
-                "required": [
-                  "workspaceId",
-                  "action"
-                ],
-                "additionalProperties": false
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "title": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
-                  },
-                  "amountCents": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 2147483647
-                  },
-                  "isMonthly": {
-                    "default": true,
-                    "type": "boolean"
-                  },
-                  "destinationSubAccountId": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 191
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "title",
-                  "amountCents",
-                  "isMonthly"
-                ],
-                "additionalProperties": false
+                ]
               }
-            ]
+            },
+            "required": [
+              "workspaceId",
+              "action",
+              "title",
+              "amountCents",
+              "isMonthly"
+            ],
+            "additionalProperties": false
           },
           {
-            "allOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "workspaceId": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 191
-                  },
-                  "action": {
-                    "type": "string",
-                    "const": "createTemplateSource"
-                  }
-                },
-                "required": [
-                  "workspaceId",
-                  "action"
-                ],
-                "additionalProperties": false
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
               },
-              {
-                "type": "object",
-                "properties": {
-                  "title": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
-                  },
-                  "ownerId": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 191
-                  },
-                  "amountCents": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 2147483647
-                  }
-                },
-                "required": [
-                  "title",
-                  "ownerId",
-                  "amountCents"
-                ],
-                "additionalProperties": false
+              "action": {
+                "type": "string",
+                "const": "createTemplateSource"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "ownerId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
+              },
+              "amountCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
               }
-            ]
+            },
+            "required": [
+              "workspaceId",
+              "action",
+              "title",
+              "ownerId",
+              "amountCents"
+            ],
+            "additionalProperties": false
           },
           {
-            "allOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "workspaceId": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 191
-                  },
-                  "action": {
-                    "type": "string",
-                    "const": "startBlank"
-                  }
-                },
-                "required": [
-                  "workspaceId",
-                  "action"
-                ],
-                "additionalProperties": false
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
               },
-              {
-                "type": "object",
-                "properties": {
-                  "year": {
-                    "type": "integer",
-                    "minimum": 1900,
-                    "maximum": 9999
-                  },
-                  "month": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 12
-                  }
-                },
-                "required": [
-                  "year",
-                  "month"
-                ],
-                "additionalProperties": false
+              "action": {
+                "type": "string",
+                "const": "startBlank"
+              },
+              "year": {
+                "type": "integer",
+                "minimum": 1900,
+                "maximum": 9999
+              },
+              "month": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 12
               }
-            ]
+            },
+            "required": [
+              "workspaceId",
+              "action",
+              "year",
+              "month"
+            ],
+            "additionalProperties": false
           },
           {
-            "allOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "workspaceId": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 191
-                  },
-                  "action": {
-                    "type": "string",
-                    "const": "startFromSetup"
-                  }
-                },
-                "required": [
-                  "workspaceId",
-                  "action"
-                ],
-                "additionalProperties": false
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
               },
-              {
-                "type": "object",
-                "properties": {
-                  "year": {
-                    "type": "integer",
-                    "minimum": 1900,
-                    "maximum": 9999
-                  },
-                  "month": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 12
-                  }
-                },
-                "required": [
-                  "year",
-                  "month"
-                ],
-                "additionalProperties": false
+              "action": {
+                "type": "string",
+                "const": "startFromSetup"
+              },
+              "year": {
+                "type": "integer",
+                "minimum": 1900,
+                "maximum": 9999
+              },
+              "month": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 12
               }
-            ]
+            },
+            "required": [
+              "workspaceId",
+              "action",
+              "year",
+              "month"
+            ],
+            "additionalProperties": false
           },
           {
-            "allOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "workspaceId": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 191
-                  },
-                  "action": {
-                    "type": "string",
-                    "const": "createMonthlyItem"
-                  },
-                  "planId": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 191
-                  }
-                },
-                "required": [
-                  "workspaceId",
-                  "action",
-                  "planId"
-                ],
-                "additionalProperties": false
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
               },
-              {
-                "type": "object",
-                "properties": {
-                  "title": {
+              "action": {
+                "type": "string",
+                "const": "createMonthlyItem"
+              },
+              "planId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "amountCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "destinationSubAccountId": {
+                "anyOf": [
+                  {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200
+                    "maxLength": 191
                   },
-                  "amountCents": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 2147483647
-                  },
-                  "destinationSubAccountId": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 191
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
+                  {
+                    "type": "null"
                   }
-                },
-                "required": [
-                  "title",
-                  "amountCents"
-                ],
-                "additionalProperties": false
+                ]
               }
-            ]
+            },
+            "required": [
+              "workspaceId",
+              "action",
+              "planId",
+              "title",
+              "amountCents"
+            ],
+            "additionalProperties": false
           },
           {
-            "allOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "workspaceId": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 191
-                  },
-                  "action": {
-                    "type": "string",
-                    "const": "createMonthlySource"
-                  },
-                  "planId": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 191
-                  }
-                },
-                "required": [
-                  "workspaceId",
-                  "action",
-                  "planId"
-                ],
-                "additionalProperties": false
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
               },
-              {
-                "type": "object",
-                "properties": {
-                  "title": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
-                  },
-                  "ownerId": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 191
-                  },
-                  "amountCents": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 2147483647
-                  }
-                },
-                "required": [
-                  "title",
-                  "ownerId",
-                  "amountCents"
-                ],
-                "additionalProperties": false
+              "action": {
+                "type": "string",
+                "const": "createMonthlySource"
+              },
+              "planId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "ownerId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
+              },
+              "amountCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
               }
-            ]
+            },
+            "required": [
+              "workspaceId",
+              "action",
+              "planId",
+              "title",
+              "ownerId",
+              "amountCents"
+            ],
+            "additionalProperties": false
           },
           {
             "type": "object",
@@ -10492,253 +10868,205 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "anyOf": [
           {
-            "allOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "workspaceId": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 191
-                  },
-                  "action": {
-                    "type": "string",
-                    "const": "updateTemplateItem"
-                  },
-                  "id": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 191
-                  }
-                },
-                "required": [
-                  "workspaceId",
-                  "action",
-                  "id"
-                ],
-                "additionalProperties": false
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
               },
-              {
-                "type": "object",
-                "properties": {
-                  "title": {
+              "action": {
+                "type": "string",
+                "const": "updateTemplateItem"
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "amountCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "isMonthly": {
+                "default": true,
+                "type": "boolean"
+              },
+              "destinationSubAccountId": {
+                "anyOf": [
+                  {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200
+                    "maxLength": 191
                   },
-                  "amountCents": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 2147483647
-                  },
-                  "isMonthly": {
-                    "default": true,
-                    "type": "boolean"
-                  },
-                  "destinationSubAccountId": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 191
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
+                  {
+                    "type": "null"
                   }
-                },
-                "required": [
-                  "title",
-                  "amountCents",
-                  "isMonthly"
-                ],
-                "additionalProperties": false
+                ]
               }
-            ]
+            },
+            "required": [
+              "workspaceId",
+              "action",
+              "id",
+              "title",
+              "amountCents",
+              "isMonthly"
+            ],
+            "additionalProperties": false
           },
           {
-            "allOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "workspaceId": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 191
-                  },
-                  "action": {
-                    "type": "string",
-                    "const": "updateTemplateSource"
-                  },
-                  "id": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 191
-                  }
-                },
-                "required": [
-                  "workspaceId",
-                  "action",
-                  "id"
-                ],
-                "additionalProperties": false
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
               },
-              {
-                "type": "object",
-                "properties": {
-                  "title": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
-                  },
-                  "ownerId": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 191
-                  },
-                  "amountCents": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 2147483647
-                  }
-                },
-                "required": [
-                  "title",
-                  "ownerId",
-                  "amountCents"
-                ],
-                "additionalProperties": false
+              "action": {
+                "type": "string",
+                "const": "updateTemplateSource"
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "ownerId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
+              },
+              "amountCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
               }
-            ]
+            },
+            "required": [
+              "workspaceId",
+              "action",
+              "id",
+              "title",
+              "ownerId",
+              "amountCents"
+            ],
+            "additionalProperties": false
           },
           {
-            "allOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "workspaceId": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 191
-                  },
-                  "action": {
-                    "type": "string",
-                    "const": "updateMonthlyItem"
-                  },
-                  "id": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 191
-                  },
-                  "planId": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 191
-                  }
-                },
-                "required": [
-                  "workspaceId",
-                  "action",
-                  "id",
-                  "planId"
-                ],
-                "additionalProperties": false
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
               },
-              {
-                "type": "object",
-                "properties": {
-                  "title": {
+              "action": {
+                "type": "string",
+                "const": "updateMonthlyItem"
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
+              },
+              "planId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "amountCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "destinationSubAccountId": {
+                "anyOf": [
+                  {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200
+                    "maxLength": 191
                   },
-                  "amountCents": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 2147483647
-                  },
-                  "destinationSubAccountId": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 191
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
+                  {
+                    "type": "null"
                   }
-                },
-                "required": [
-                  "title",
-                  "amountCents"
-                ],
-                "additionalProperties": false
+                ]
               }
-            ]
+            },
+            "required": [
+              "workspaceId",
+              "action",
+              "id",
+              "planId",
+              "title",
+              "amountCents"
+            ],
+            "additionalProperties": false
           },
           {
-            "allOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "workspaceId": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 191
-                  },
-                  "action": {
-                    "type": "string",
-                    "const": "updateMonthlySource"
-                  },
-                  "id": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 191
-                  },
-                  "planId": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 191
-                  }
-                },
-                "required": [
-                  "workspaceId",
-                  "action",
-                  "id",
-                  "planId"
-                ],
-                "additionalProperties": false
+            "type": "object",
+            "properties": {
+              "workspaceId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
               },
-              {
-                "type": "object",
-                "properties": {
-                  "title": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
-                  },
-                  "ownerId": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 191
-                  },
-                  "amountCents": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 2147483647
-                  }
-                },
-                "required": [
-                  "title",
-                  "ownerId",
-                  "amountCents"
-                ],
-                "additionalProperties": false
+              "action": {
+                "type": "string",
+                "const": "updateMonthlySource"
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
+              },
+              "planId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "ownerId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
+              },
+              "amountCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
               }
-            ]
+            },
+            "required": [
+              "workspaceId",
+              "action",
+              "id",
+              "planId",
+              "title",
+              "ownerId",
+              "amountCents"
+            ],
+            "additionalProperties": false
           }
         ]
       },
@@ -10814,19 +11142,15 @@
             ]
           },
           "notes": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "date": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           },
           "budgetId": {
             "anyOf": [
@@ -10870,7 +11194,7 @@
           "email": {
             "type": "string",
             "format": "email",
-            "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
           },
           "topic": {
             "type": "string",
@@ -11507,7 +11831,7 @@
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -11531,7 +11855,7 @@
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -11543,7 +11867,7 @@
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -11567,7 +11891,7 @@
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -11825,43 +12149,27 @@
             "maximum": 3650
           },
           "allowsOptions": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "boolean",
+              "null"
             ]
           },
           "allowsMargin": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "boolean",
+              "null"
             ]
           },
           "allowsLeverage": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "boolean",
+              "null"
             ]
           },
           "allowsAdditionalIlpTopUps": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "boolean",
+              "null"
             ]
           },
           "confirmedAt": {
@@ -11869,7 +12177,7 @@
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -12000,7 +12308,7 @@
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -12253,14 +12561,14 @@
           "startsOn": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           },
           "endsOn": {
             "anyOf": [
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -12534,14 +12842,14 @@
           "startsOn": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           },
           "endsOn": {
             "anyOf": [
               {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -12773,7 +13081,7 @@
           "asOfDate": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           },
           "liquidityClass": {
             "type": "string",
@@ -12868,7 +13176,7 @@
           "asOfDate": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           },
           "liquidityClass": {
             "type": "string",
@@ -12971,7 +13279,7 @@
           "targetRetirementDate": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           },
           "targetRetirementAge": {
             "type": "integer",

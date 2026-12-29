@@ -16,6 +16,7 @@ export type QueryRoot =
   | "gmail-status"
   | "in-app-notifications"
   | "investments"
+  | "mcp-tokens"
   | "payment-due-months"
   | "receivable-budget-summary"
   | "receivables"
@@ -51,6 +52,7 @@ const workspaceDataRoots = [
   "dashboard-summary",
   "gmail-status",
   "investments",
+  "mcp-tokens",
   "receivables",
   "receivables-summary",
   "rewards",

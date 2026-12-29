@@ -15,6 +15,9 @@ const routeSources = new Map(Object.entries({
   "public/demo/[token]/route.ts": handlers("GET"),
   "passkeys/authenticate/options/route.ts": handlers("POST"),
   "cron/refresh/route.ts": handlers("GET"),
+  "mcp/route.ts": handlers("GET", "POST", "DELETE", "OPTIONS"),
+  "mcp/tokens/route.ts": handlers("GET", "POST"),
+  "mcp/tokens/[id]/route.ts": handlers("DELETE"),
   "optional/[[...segments]]/route.ts": handlers("GET"),
   "generic/[id]/route.ts": `
     export const GET = () => {};
@@ -128,8 +131,8 @@ test("OpenAPI discovery uses actual exports, aliases, and catch-all paths withou
   assert.deepEqual(paths["/api/generic/{id}"].post.requestBody.content["application/json"].schema, { type: "object" });
   assert.deepEqual(calls, [{ kind: "mkdir", directory: generatedDirectory, options: { recursive: true } }, { kind: "write", path: outputPath }]);
   assert.ok(stored.endsWith("\n"));
-  assert.equal(Object.keys(paths).length, 19);
-  assert.deepEqual(messages.filter(({ level }) => level === "log"), [{ level: "log", message: "Generated 19 OpenAPI paths." }]);
+  assert.equal(Object.keys(paths).length, 22);
+  assert.deepEqual(messages.filter(({ level }) => level === "log"), [{ level: "log", message: "Generated 22 OpenAPI paths." }]);
 });
 
 test("OpenAPI preserves public, scheduler, workspace, and administrator authentication and request contracts", async () => {
@@ -174,6 +177,38 @@ test("OpenAPI preserves public, scheduler, workspace, and administrator authenti
   assert.equal(spec.components.schemas.CioPlanningPositionUpdateSchema.minProperties, 1);
   assert.match(spec.components.schemas.AskNestRequestSchema["x-runtime-refinements"][0], /Combined history content/);
   assert.equal(spec.components.responses.RateLimited.headers["Retry-After"].schema.type, "integer");
+});
+
+test("OpenAPI distinguishes MCP Bearer transport from cookie-authenticated token management", async () => {
+  const spec = await generate();
+  const transport = spec.paths["/api/mcp"];
+  assert.deepEqual(transport.post.security, [{ mcpBearer: [] }]);
+  assert.equal(spec.components.securitySchemes.mcpBearer.type, "http");
+  assert.equal(spec.components.securitySchemes.mcpBearer.scheme, "bearer");
+  assert.match(transport.post.description, /browser session cookies are not accepted/);
+  assert.doesNotMatch(spec.info.description, /no bearer token is accepted/);
+  assert.equal(transport.post.requestBody.content["application/json"].schema.$ref, "#/components/schemas/McpJsonRpcMessage");
+  assert.equal(transport.post.responses["200"].content["application/json"].schema.$ref, "#/components/schemas/McpJsonRpcMessage");
+  assert.equal(transport.post.responses["202"].content, undefined);
+  assert.match(transport.post.responses["401"].description, /MCP Bearer token/);
+  assert.equal(transport.post.responses["401"].headers["WWW-Authenticate"].schema.example, 'Bearer realm="nest-mcp"');
+  assert.equal(transport.post.responses["422"], undefined);
+  assert.ok(transport.post.responses["406"]);
+  for (const method of ["get", "delete", "options"]) {
+    const operation = transport[method];
+    assert.deepEqual(operation.security, []);
+    assert.equal(operation.requestBody, undefined);
+    assert.equal(operation.responses["200"], undefined);
+    const status = method === "options" ? "204" : "405";
+    assert.equal(operation.responses[status].headers.Allow.schema.const, "POST, OPTIONS");
+    assert.ok(operation.responses["403"]);
+  }
+  const cookieSecurity = [{ sessionCookie: [] }, { secureSessionCookie: [] }];
+  assert.deepEqual(spec.paths["/api/mcp/tokens"].get.security, cookieSecurity);
+  assert.deepEqual(spec.paths["/api/mcp/tokens"].post.security, cookieSecurity);
+  assert.deepEqual(spec.paths["/api/mcp/tokens/{id}"].delete.security, cookieSecurity);
+  assert.ok(spec.paths["/api/mcp/tokens"].post.responses["201"]);
+  assert.equal(spec.paths["/api/mcp/tokens"].post.responses["200"], undefined);
 });
 
 test("OpenAPI check mode accepts identical output and reports stale or missing files without writing", async () => {

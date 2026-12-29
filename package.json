@@ -60,6 +60,7 @@
     "@azure/core-auth": "1.10.1",
     "@azure/identity": "^4.13.1",
     "@azure/search-documents": "^13.0.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@prisma/client": "^6.16.3",
     "@react-pdf/renderer": "^4.5.1",
     "@simplewebauthn/browser": "^13.3.0",
@@ -69,7 +70,7 @@
     "@vercel/speed-insights": "^2.0.0",
     "htmlparser2": "^12.0.0",
     "lucide-react": "^1.7.0",
-    "next": "^16.3.8",
+    "next": "^16.4.5",
     "next-auth": "^4.24.15",
     "openai": "^6.47.0",
     "prisma": "^6.16.3",
@@ -77,7 +78,7 @@
     "react-dom": "19.2.3",
     "swagger-ui-react": "^5.32.11",
     "web-push": "^3.6.7",
-    "zod": "^4.3.6"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@actions/core": "^3.0.1",
@@ -96,8 +97,8 @@
     "ast-v8-to-istanbul": "1.0.7",
     "c8": "12.0.0",
     "eslint": "^9",
-    "eslint-config-next": "^16.3.8",
-    "happy-dom": "^20.14.5",
+    "eslint-config-next": "^16.4.5",
+    "happy-dom": "^21.0.4",
     "monocart-coverage-reports": "2.13.2",
     "sharp": "^0.35.4",
     "tailwindcss": "^4",
@@ -111,13 +112,18 @@
     },
     "@simplewebauthn/server": "$@simplewebauthn/server",
     "@prisma/config": {
-      "deepmerge-ts": "8.0.0"
+      "deepmerge-ts": "8.0.0",
+      "effect": "3.22.1"
     },
+    "glob": "14.0.6",
     "js-yaml": "4.3.2",
+    "minimatch@>=7 <11.0.10": "11.0.30",
     "postcss": "8.5.23",
     "remarkable": {
       "argparse": "2.0.1"
     },
+    "semver@>=6 <6.3.2": "6.3.2",
+    "semver@>=7 <7.8.6": "7.8.6",
     "source-map-js": "1.2.2",
     "sharp": "$sharp"
   }

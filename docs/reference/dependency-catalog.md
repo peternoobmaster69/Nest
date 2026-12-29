@@ -4,7 +4,7 @@ description: Purpose, boundary, and upgrade risk for every direct npm package.
 audience: [engineers, maintainers, security-reviewers, ai-assistants]
 status: living
 source_of_truth: false
-last_updated: 2026-10-07
+last_updated: 2026-12-29
 ---
 
 # Package dependency catalog
@@ -32,6 +32,7 @@ Direct `dependencies`, `devDependencies`, and security overrides from `package.j
 | `@tanstack/react-query` | Browser server-state cache | Query-key invalidation and hydration |
 | `zod` | Runtime request/config validation | Coercion/refinement/error shape |
 | `openai` | Ask Nest model client | Request/stream/tool-call contract |
+| `@modelcontextprotocol/sdk` | Workspace-scoped Streamable HTTP MCP server | Protocol negotiation, tool schemas, authentication, and transport lifecycle |
 | `@azure/search-documents` | Azure AI Search client | Query/result/auth contract |
 | `@azure/identity` | Managed identity for Azure Search | Credential chain/deployment identity |
 | `@azure/core-auth` | Azure credential types/support | Compatibility with Azure clients |
@@ -73,11 +74,17 @@ Direct `dependencies`, `devDependencies`, and security overrides from `package.j
 | `postcss` | `8.5.23` | Patched CSS parser |
 | `source-map-js` | `1.2.2` | Patched source-map implementation |
 | `@prisma/config` → `deepmerge-ts` | `8.0.0` | Patched configuration merge dependency |
+| `@prisma/config` → `effect` | `3.22.1` | Fixes template-literal validation denial of service while retaining Prisma 6 |
+| `glob` | `14.0.6` | Patched cancellation and ignore-pattern limits for coverage file discovery |
+| Vulnerable `minimatch` 7–11 releases | `11.0.30` | Patched pattern amplification, escaping, and shared matcher cache handling |
+| Vulnerable `semver` 6 / 7 releases | `6.3.2` / `7.8.6` | Patched range-parser denial of service, preserving each consumer's major version |
 | `@next/eslint-plugin-next` → `fast-glob` | Alias to `tinyglobby@0.2.15` | Removes vulnerable `braces`; verifies Next's directory-glob behavior |
 | `remarkable` → `argparse` | `2.0.1` | Removes vulnerable `sprintf-js`; retains Markdown CLI compatibility |
 | `@simplewebauthn/server`, `sharp` | Same as direct dependency | Keep all consumers on the reviewed direct version |
 
 `argparse` 2.0.1 has a bug in its deprecated `ArgumentParser({ version })` option, which Remarkable still uses: `--version` prints nothing. The postinstall script `scripts/patch-argparse-compatibility.mjs` corrects that single argument. It verifies SHA-256 hashes before and after the change, is idempotent, and refuses changed dependency code. Runtime tests cover stdin, file input, version output, rejected options, and patch integrity. Remove the patch when Remarkable adopts argparse's current API.
+
+The coverage overrides advance `test-exclude` beyond its declared glob/minimatch major versions because its original ranges have no patched releases. Verify source discovery, coverage generation, and the full regression suite when changing them. Happy DOM 21 supplies security fixes unavailable on the previous major; rendered-component tests validate compatibility. Production Prisma remains on version 6.
 
 SonarScanner is installed independently of npm. CI uses the official Linux CLI archive pinned to version 8.1.0.6389 and verifies its SHA-256 checksum. This replaces `@sonar/scan`, whose dependency tree included vulnerable `node-forge`. Local scans require `sonar-scanner` on `PATH` or `SONAR_SCANNER_PATH` pointing to the official executable.
 
