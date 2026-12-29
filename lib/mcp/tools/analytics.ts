@@ -9,6 +9,29 @@ import { registerReadTool } from "./register";
 const NullableDate = McpIsoDateSchema.nullable().optional();
 const NullableString = z.string().trim().min(1).max(120).nullable().optional();
 
+const CIO_AS_OF_TOOLS = [
+  {
+    name: "get_cio_overview",
+    title: "CIO Overview",
+    description: "Get the deterministic Nest CIO overview including assets, allocation, liquidity, recurring flows, retirement readiness, and policy exceptions.",
+  },
+  {
+    name: "get_cio_policy_status",
+    title: "CIO Policy Status",
+    description: "Get configured investment policy limits and deterministic policy exceptions.",
+  },
+  {
+    name: "get_cio_strategy_recommendations",
+    title: "CIO Strategy Recommendations",
+    description: "Get deterministic household strategy recommendations (never executes trades or picks individual securities).",
+  },
+  {
+    name: "get_cio_advisor_brief",
+    title: "CIO Advisor Brief",
+    description: "Get the comprehensive deterministic CIO advisory brief covering drift, liquidity, contribution pace, and retirement levers.",
+  },
+] as const;
+
 async function runAskNest(ctx: McpAuthContext, name: string, args: Record<string, unknown>) {
   const result = await executeAskNestTool(name, args, {
     workspaceId: ctx.workspaceId,
@@ -174,37 +197,13 @@ export function registerAnalyticsTools(server: McpServer, ctx: McpAuthContext) {
     }),
   });
 
-  registerReadTool(server, {
-    name: "get_cio_overview",
-    title: "CIO Overview",
-    description: "Get the deterministic Nest CIO overview including assets, allocation, liquidity, recurring flows, retirement readiness, and policy exceptions.",
-    inputSchema: { as_of_date: NullableDate },
-    handler: (args) => runAskNest(ctx, "get_cio_overview", { as_of_date: args.as_of_date ?? null }),
-  });
-
-  registerReadTool(server, {
-    name: "get_cio_policy_status",
-    title: "CIO Policy Status",
-    description: "Get configured investment policy limits and deterministic policy exceptions.",
-    inputSchema: { as_of_date: NullableDate },
-    handler: (args) => runAskNest(ctx, "get_cio_policy_status", { as_of_date: args.as_of_date ?? null }),
-  });
-
-  registerReadTool(server, {
-    name: "get_cio_strategy_recommendations",
-    title: "CIO Strategy Recommendations",
-    description: "Get deterministic household strategy recommendations (never executes trades or picks individual securities).",
-    inputSchema: { as_of_date: NullableDate },
-    handler: (args) => runAskNest(ctx, "get_cio_strategy_recommendations", { as_of_date: args.as_of_date ?? null }),
-  });
-
-  registerReadTool(server, {
-    name: "get_cio_advisor_brief",
-    title: "CIO Advisor Brief",
-    description: "Get the comprehensive deterministic CIO advisory brief covering drift, liquidity, contribution pace, and retirement levers.",
-    inputSchema: { as_of_date: NullableDate },
-    handler: (args) => runAskNest(ctx, "get_cio_advisor_brief", { as_of_date: args.as_of_date ?? null }),
-  });
+  for (const tool of CIO_AS_OF_TOOLS) {
+    registerReadTool(server, {
+      ...tool,
+      inputSchema: { as_of_date: NullableDate },
+      handler: (args) => runAskNest(ctx, tool.name, { as_of_date: args.as_of_date ?? null }),
+    });
+  }
 
   registerReadTool(server, {
     name: "run_cio_retirement_projection",

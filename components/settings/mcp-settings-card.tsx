@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, KeyRound, Plus, Trash2 } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { type SubmitEvent, useEffect, useState } from "react";
 import { useConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/controls";
@@ -25,6 +25,75 @@ function formatDate(iso: string | null) {
   return new Date(iso).toLocaleString();
 }
 
+function CopyButton({ label, copied, onCopy, className = "btn btn-ghost btn-xs" }: Readonly<{
+  label: string;
+  copied: boolean;
+  onCopy: () => void;
+  className?: string;
+}>) {
+  const Icon = copied ? Check : Copy;
+  return (
+    <Button type="button" className={className} onClick={onCopy}>
+      <Icon size={14} aria-hidden="true" />
+      {copied ? "Copied" : label}
+    </Button>
+  );
+}
+
+function tokenStatus(token: McpTokenSummary) {
+  if (token.revokedAt) return " · Revoked";
+  if (token.expiresAt && new Date(token.expiresAt) <= new Date()) return " · Expired";
+  return "";
+}
+
+function McpTokenRow({ token, revoking, onRevoke }: Readonly<{
+  token: McpTokenSummary;
+  revoking: boolean;
+  onRevoke: (token: McpTokenSummary) => void;
+}>) {
+  return (
+    <div className="settings-row" style={{ padding: "var(--space-2) 0" }}>
+      <div>
+        <div className="settings-message">
+          <strong>{token.name}</strong>{" "}
+          <code>{token.tokenPrefix}…</code>{" "}
+          <span className="settings-muted-message">· {token.scope}{tokenStatus(token)}</span>
+        </div>
+        <div className="settings-muted-message">
+          Created by: {token.createdByName ?? token.createdByEmail ?? "Unknown user"}
+          {token.createdByName && token.createdByEmail ? ` (${token.createdByEmail})` : ""}
+        </div>
+        <div className="settings-muted-message">
+          Last used: {formatDate(token.lastUsedAt)} · Expires: {formatDate(token.expiresAt)}
+        </div>
+      </div>
+      {!token.revokedAt ? (
+        <Button type="button" className="btn btn-ghost btn-xs" onClick={() => onRevoke(token)} disabled={revoking}>
+          <Trash2 size={14} aria-hidden="true" />
+          Revoke
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function McpTokenList({ loading, failed, tokens, revoking, onRevoke }: Readonly<{
+  loading: boolean;
+  failed: boolean;
+  tokens: McpTokenSummary[];
+  revoking: boolean;
+  onRevoke: (token: McpTokenSummary) => void;
+}>) {
+  if (loading) return <div className="settings-muted-message">Loading MCP tokens...</div>;
+  if (failed) return <div className="st-error">Failed to load MCP tokens.</div>;
+  if (tokens.length === 0) return <div className="settings-muted-message">No MCP tokens created for this workspace yet.</div>;
+  return (
+    <div style={{ display: "grid", gap: "var(--space-2)" }}>
+      {tokens.map((token) => <McpTokenRow key={token.id} token={token} revoking={revoking} onRevoke={onRevoke} />)}
+    </div>
+  );
+}
+
 export function McpSettingsCard({ workspaceId }: Readonly<{ workspaceId: string | null }>) {
   const queryClient = useQueryClient();
   const { confirm } = useConfirmDialog();
@@ -37,7 +106,7 @@ export function McpSettingsCard({ workspaceId }: Readonly<{ workspaceId: string 
   const [origin, setOrigin] = useState("");
 
   useEffect(() => {
-    if (typeof window !== "undefined") setOrigin(window.location.origin);
+    setOrigin(window.location.origin);
   }, []);
 
   const mcpUrl = origin ? `${origin}/api/mcp` : "/api/mcp";
@@ -96,7 +165,7 @@ export function McpSettingsCard({ workspaceId }: Readonly<{ workspaceId: string 
     }
   }
 
-  function handleSubmit(event: FormEvent) {
+  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!workspaceId || !name.trim() || createToken.isPending) return;
     createToken.mutate();
@@ -148,10 +217,7 @@ export function McpSettingsCard({ workspaceId }: Readonly<{ workspaceId: string 
 
       <div className="settings-row" style={{ marginTop: "var(--space-3)" }}>
         <div className="settings-muted-message">Endpoint: <code>{mcpUrl}</code></div>
-        <Button type="button" className="btn btn-ghost btn-xs" onClick={() => void copyText("url", mcpUrl)}>
-          {copiedField === "url" ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-          {copiedField === "url" ? "Copied" : "Copy URL"}
-        </Button>
+        <CopyButton label="Copy URL" copied={copiedField === "url"} onCopy={() => void copyText("url", mcpUrl)} />
       </div>
 
       <form onSubmit={handleSubmit} className="st-form-grid" style={{ marginTop: "var(--space-4)" }}>
@@ -208,17 +274,11 @@ export function McpSettingsCard({ workspaceId }: Readonly<{ workspaceId: string 
           <div className="settings-message"><strong>Save your new token now</strong> (shown once):</div>
           <div className="settings-row" style={{ marginTop: "var(--space-2)" }}>
             <code style={{ wordBreak: "break-all" }}>{newRawToken}</code>
-            <Button type="button" className="btn btn-primary btn-xs" onClick={() => void copyText("token", newRawToken)}>
-              {copiedField === "token" ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-              {copiedField === "token" ? "Copied" : "Copy token"}
-            </Button>
+            <CopyButton label="Copy token" copied={copiedField === "token"} className="btn btn-primary btn-xs" onCopy={() => void copyText("token", newRawToken)} />
           </div>
           <div className="settings-row" style={{ marginTop: "var(--space-3)" }}>
             <div className="settings-muted-message">MCP client JSON snippet</div>
-            <Button type="button" className="btn btn-ghost btn-xs" onClick={() => void copyText("config", clientConfigSnippet)}>
-              {copiedField === "config" ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-              {copiedField === "config" ? "Copied" : "Copy JSON"}
-            </Button>
+            <CopyButton label="Copy JSON" copied={copiedField === "config"} onCopy={() => void copyText("config", clientConfigSnippet)} />
           </div>
           <pre style={{ overflowX: "auto", fontSize: "0.75rem", marginTop: "var(--space-2)" }}>{clientConfigSnippet}</pre>
         </div>
@@ -227,52 +287,13 @@ export function McpSettingsCard({ workspaceId }: Readonly<{ workspaceId: string 
       {notice ? <div className="settings-message" style={{ marginTop: "var(--space-3)" }}>{notice}</div> : null}
 
       <div style={{ marginTop: "var(--space-4)" }}>
-        {tokensQuery.isLoading ? (
-          <div className="settings-muted-message">Loading MCP tokens...</div>
-        ) : tokensQuery.isError ? (
-          <div className="st-error">Failed to load MCP tokens.</div>
-        ) : tokens.length === 0 ? (
-          <div className="settings-muted-message">No MCP tokens created for this workspace yet.</div>
-        ) : (
-          <div style={{ display: "grid", gap: "var(--space-2)" }}>
-            {tokens.map((token) => {
-              const isRevoked = Boolean(token.revokedAt);
-              const isExpired = Boolean(token.expiresAt && new Date(token.expiresAt) <= new Date());
-              return (
-                <div key={token.id} className="settings-row" style={{ padding: "var(--space-2) 0" }}>
-                  <div>
-                    <div className="settings-message">
-                      <strong>{token.name}</strong>{" "}
-                      <code>{token.tokenPrefix}…</code>{" "}
-                      <span className="settings-muted-message">
-                        · {token.scope}
-                        {isRevoked ? " · Revoked" : isExpired ? " · Expired" : ""}
-                      </span>
-                    </div>
-                    <div className="settings-muted-message">
-                      Created by: {token.createdByName ?? token.createdByEmail ?? "Unknown user"}
-                      {token.createdByName && token.createdByEmail ? ` (${token.createdByEmail})` : ""}
-                    </div>
-                    <div className="settings-muted-message">
-                      Last used: {formatDate(token.lastUsedAt)} · Expires: {token.expiresAt ? formatDate(token.expiresAt) : "Never"}
-                    </div>
-                  </div>
-                  {!isRevoked ? (
-                    <Button
-                      type="button"
-                      className="btn btn-ghost btn-xs"
-                      onClick={() => void handleRevoke(token)}
-                      disabled={revokeToken.isPending}
-                    >
-                      <Trash2 size={14} aria-hidden="true" />
-                      Revoke
-                    </Button>
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
-        )}
+        <McpTokenList
+          loading={tokensQuery.isLoading}
+          failed={tokensQuery.isError}
+          tokens={tokens}
+          revoking={revokeToken.isPending}
+          onRevoke={(token) => void handleRevoke(token)}
+        />
       </div>
     </div>
   );

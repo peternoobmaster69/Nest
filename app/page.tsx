@@ -127,7 +127,7 @@ export default async function Home({ searchParams }: Readonly<HomeProps>) {
         <div className="lp-progress" aria-hidden="true"><span /></div>
         <header className="lp-nav">
           <Link href="/" className="lp-brand" aria-label="Nest home">
-            <Image src="/icon.svg" alt="" width={30} height={30} priority />
+            <Image src="/icon.svg" alt="" width={30} height={30} preload />
             <span>
               <strong>Nest</strong>
               <small>Personal Finance Companion</small>

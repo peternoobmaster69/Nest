@@ -33,6 +33,10 @@ const records = {
     { id: "inactive-budget", workspaceId, accountId: "bank-one", isActive: false },
   ],
   cardAlertStaging: [{ id: "alert-one", workspaceId }],
+  transactionGroup: [
+    { id: "group-one", workspaceId },
+    { id: "group-two", workspaceId: otherWorkspaceId },
+  ],
 };
 
 function delegate(model, method, handler) {
@@ -218,4 +222,71 @@ test("card alert updates accept only statuses supported by the database", async 
     const updated = data(await client.callTool({ name: "update_card_alert_status", arguments: { id: "alert-one", parseStatus } }));
     assert.equal(updated.parseStatus, parseStatus);
   }
+});
+
+for (const [name, parentField, localId, foreignId, model] of [
+  ["create_budget", "accountId", "bank-one", "bank-two", "financialAccount"],
+  ["create_transaction_group", "budgetId", "budget-one", "budget-two", "budgetEnvelope"],
+]) {
+  test(`${name} uses the shared workspace reference check before accepting its parent`, async (t) => {
+    const client = await connect(t);
+    const rejected = await client.callTool({ name, arguments: { [parentField]: foreignId, name: "Travel" } });
+    assert.equal(rejected.isError, true);
+    assert.match(rejected.content[0].text, /not found in workspace/);
+    assert.deepEqual(domainWrites(), []);
+    assert.deepEqual(queryFor(`${model}.findFirst`).where, { id: foreignId, workspaceId });
+    const created = data(await client.callTool({ name, arguments: { [parentField]: localId, name: " Travel " } }));
+    assert.equal(created.workspaceId, workspaceId);
+    assert.equal(created[parentField], localId);
+    assert.equal(created.name, "Travel");
+    assert.equal(created.icon, null);
+    if (name === "create_budget") {
+      assert.equal(created.targetCents, 0);
+      assert.equal(created.availableCents, 0);
+      assert.equal(created.isSavings, false);
+      assert.equal(created.createdById, "user-one");
+    }
+  });
+}
+
+test("budget creation preserves explicit planning values after workspace validation", async (t) => {
+  const client = await connect(t);
+  const created = data(await client.callTool({ name: "create_budget", arguments: {
+    accountId: "bank-one", name: "Travel", icon: "plane", targetCents: 4000, availableCents: 1200, isSavings: true,
+  } }));
+  assert.equal(created.icon, "plane");
+  assert.equal(created.targetCents, 4000);
+  assert.equal(created.availableCents, 1200);
+  assert.equal(created.isSavings, true);
+});
+
+for (const [name, localId, foreignId] of [
+  ["update_budget", "budget-one", "budget-two"],
+  ["update_transaction_group", "group-one", "group-two"],
+]) {
+  test(`${name} preserves partial name/icon updates and refuses foreign records`, async (t) => {
+    const client = await connect(t);
+    const foreign = await client.callTool({ name, arguments: { id: foreignId, name: "Changed" } });
+    assert.equal(foreign.isError, true);
+    assert.deepEqual(domainWrites(), []);
+    const renamed = data(await client.callTool({ name, arguments: { id: localId, name: " New name " } }));
+    assert.equal(renamed.name, "New name");
+    assert.equal(Object.hasOwn(renamed, "icon"), false);
+    const cleared = data(await client.callTool({ name, arguments: { id: localId, icon: null } }));
+    assert.equal(cleared.icon, null);
+    assert.equal(Object.hasOwn(cleared, "name"), false);
+  });
+}
+
+test("shared finance name/icon schemas reject invalid changes before querying the database", async (t) => {
+  const client = await connect(t);
+  for (const [name, args] of [
+    ["create_budget", { accountId: "bank-one", name: " " }],
+    ["create_transaction_group", { budgetId: "budget-one", name: "x".repeat(121) }],
+    ["update_budget", { id: "budget-one", icon: "x".repeat(33) }],
+    ["update_transaction_group", { id: "group-one", name: " " }],
+  ]) {
+    assert.equal((await client.callTool({ name, arguments: args })).isError, true);
+  }
+  assert.deepEqual(calls, []);
 });

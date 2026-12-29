@@ -224,7 +224,7 @@ export function LandingSignInDialog({
         <aside className="lp-signin-story">
           <div className="lp-signin-story-brand">
             <span className="lp-signin-story-logo">
-              <Image src="/icon.svg" alt="" width={28} height={28} priority />
+              <Image src="/icon.svg" alt="" width={28} height={28} preload />
             </span>
             <span>
               <strong>Nest</strong>

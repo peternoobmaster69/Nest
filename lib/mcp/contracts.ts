@@ -98,12 +98,7 @@ export function mcpJsonResult(data: unknown) {
 }
 
 export function mcpErrorResult(error: unknown) {
-  const message =
-    error instanceof McpAccessError
-      ? error.message
-      : error instanceof Error
-        ? error.message
-        : "Unexpected error executing MCP tool.";
+  const message = error instanceof Error ? error.message : "Unexpected error executing MCP tool.";
   return {
     isError: true as const,
     content: [{ type: "text" as const, text: JSON.stringify({ error: message }) }],

@@ -24,6 +24,27 @@ import {
 } from "../contracts";
 import { registerReadTool, registerWriteTool } from "./register";
 
+const NamedFinanceRecordFields = {
+  name: z.string().trim().min(1).max(120),
+  icon: z.string().trim().max(32).nullable().optional(),
+};
+const FinanceRecordUpdateFields = {
+  id: z.string().min(1),
+  name: NamedFinanceRecordFields.name.optional(),
+  icon: NamedFinanceRecordFields.icon,
+};
+
+async function assertFinanceReferenceInWorkspace(workspaceId: string, id: string, reference: "account" | "budget") {
+  const query = { where: { id, workspaceId }, select: { id: true } } as const;
+  const record = await (reference === "account"
+    ? prisma.financialAccount.findFirst(query)
+    : prisma.budgetEnvelope.findFirst(query));
+  if (!record) {
+    const label = reference === "account" ? "Financial account" : "Budget";
+    throw new McpAccessError(404, `${label} not found in workspace.`, "NOT_FOUND");
+  }
+}
+
 async function assertAccountTypeInWorkspace(workspaceId: string, accountTypeId?: string | null) {
   if (accountTypeId == null) return;
   const accountType = await prisma.accountType.findFirst({
@@ -307,18 +328,13 @@ export function registerCoreFinanceTools(server: McpServer, ctx: McpAuthContext)
     description: "Create a new budget envelope (sub-account) linked to a bank account.",
     inputSchema: {
       accountId: z.string().min(1),
-      name: z.string().trim().min(1).max(120),
-      icon: z.string().trim().max(32).nullable().optional(),
+      ...NamedFinanceRecordFields,
       targetCents: McpNonNegativeCentsSchema.optional(),
       availableCents: McpMoneyCentsSchema.optional(),
       isSavings: z.boolean().optional(),
     },
     handler: async (args) => {
-      const account = await prisma.financialAccount.findFirst({
-        where: { id: args.accountId, workspaceId: ctx.workspaceId },
-        select: { id: true },
-      });
-      if (!account) throw new McpAccessError(404, "Financial account not found in workspace.", "NOT_FOUND");
+      await assertFinanceReferenceInWorkspace(ctx.workspaceId, args.accountId, "account");
       const created = await prisma.budgetEnvelope.create({
         data: {
           workspaceId: ctx.workspaceId,
@@ -340,9 +356,7 @@ export function registerCoreFinanceTools(server: McpServer, ctx: McpAuthContext)
     title: "Update Budget / Sub-Account",
     description: "Update a budget envelope's name, target, icon, savings flag, or active status (use transactions for balance changes).",
     inputSchema: {
-      id: z.string().min(1),
-      name: z.string().trim().min(1).max(120).optional(),
-      icon: z.string().trim().max(32).nullable().optional(),
+      ...FinanceRecordUpdateFields,
       targetCents: McpNonNegativeCentsSchema.optional(),
       isSavings: z.boolean().optional(),
       isActive: z.boolean().optional(),
@@ -693,15 +707,10 @@ export function registerCoreFinanceTools(server: McpServer, ctx: McpAuthContext)
     description: "Create a transaction group under a budget sub-account.",
     inputSchema: {
       budgetId: z.string().min(1),
-      name: z.string().trim().min(1).max(120),
-      icon: z.string().trim().max(32).nullable().optional(),
+      ...NamedFinanceRecordFields,
     },
     handler: async (args) => {
-      const budget = await prisma.budgetEnvelope.findFirst({
-        where: { id: args.budgetId, workspaceId: ctx.workspaceId },
-        select: { id: true },
-      });
-      if (!budget) throw new McpAccessError(404, "Budget not found in workspace.", "NOT_FOUND");
+      await assertFinanceReferenceInWorkspace(ctx.workspaceId, args.budgetId, "budget");
       const created = await prisma.transactionGroup.create({
         data: {
           workspaceId: ctx.workspaceId,
@@ -718,11 +727,7 @@ export function registerCoreFinanceTools(server: McpServer, ctx: McpAuthContext)
     name: "update_transaction_group",
     title: "Update Transaction Group",
     description: "Rename or change the icon of a transaction group.",
-    inputSchema: {
-      id: z.string().min(1),
-      name: z.string().trim().min(1).max(120).optional(),
-      icon: z.string().trim().max(32).nullable().optional(),
-    },
+    inputSchema: FinanceRecordUpdateFields,
     idempotent: true,
     handler: async (args) => {
       const existing = await prisma.transactionGroup.findFirst({
