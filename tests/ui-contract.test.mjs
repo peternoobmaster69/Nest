@@ -618,7 +618,7 @@ test("profile details live on a dedicated authenticated page", async () => {
   assert.match(profile, /fetch\("\/api\/profile"[\s\S]*?method:\s*"PATCH"/);
   assert.match(profile, /"Save profile"/);
   assert.match(profile, /buildWorkspacePath\(workspaceId, "\/settings\?tab=settings"\)/);
-  assert.match(sidebar, /href=\{workspaceHref\("\/profile"\)\}[\s\S]*?View Profile/);
+  assert.match(sidebar, /href=\{workspaceHref\("\/profile"\)\}[\s\S]*?View profile/);
   assert.doesNotMatch(sidebar, /account-profile-modal|profileModalOpen/);
   assert.match(styles, /\.card\.profile-page-card\s*\{[^}]*padding:\s*0[^}]*overflow:\s*hidden/s);
   assert.match(styles, /@media\s*\(max-width:\s*700px\)[\s\S]*?\.profile-page-avatar\s*\{[^}]*width:\s*52px[^}]*height:\s*52px/s);

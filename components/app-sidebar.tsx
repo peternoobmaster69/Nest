@@ -14,7 +14,7 @@ import { workspaceFetch } from "@/lib/workspace-client";
 import { useWorkspaceId } from "@/components/workspace-provider";
 import { buildWorkspacePath } from "@/lib/workspace-entry";
 import {
-  ChartNoAxesCombined, ChartPie, Compass,
+  ChartNoAxesCombined, ChartPie, Check, ChevronUp, Compass,
   CreditCard,
   Gift,
   Home,
@@ -26,6 +26,9 @@ import {
   ShieldCheck,
   Sun,
   Undo2,
+  UserRound,
+  Users,
+  Lock,
 } from "lucide-react";
 import { invalidateWorkspaceQueries, queryKeys, removeWorkspaceQueries } from "@/lib/query-keys";
 import { Button } from "@/components/ui/button";
@@ -282,7 +285,7 @@ export function AppSidebar({
 
         {/* Mobile-only logout button */}
         <Button className="sb-item sb-logout-mobile" onClick={() => void confirmLogout()}>
-          <LogOut className="sb-ic" size={18} aria-hidden="true" />Log Out
+          <LogOut className="sb-ic" size={18} aria-hidden="true" />Log out
         </Button>
       </div>
     );
@@ -306,14 +309,21 @@ export function AppSidebar({
             <div className="sb-user-meta">
               <span className="sb-user-name">{userName}</span>
               <span className="sb-user-sub">
-                {resolvedContext?.isShared ? "👥" : "🔒"}{" "}
-                {resolvedContext?.workspaceName || "Workspace"}
+                {resolvedContext?.isShared
+                  ? <Users size={12} aria-hidden="true" />
+                  : <Lock size={12} aria-hidden="true" />}
+                <span className="sb-user-sub-text">{resolvedContext?.workspaceName || "Workspace"}</span>
               </span>
             </div>
-            <span className={`sb-user-chevron${profileMenuOpen ? " open" : ""}`}>▾</span>
+            <ChevronUp className={`sb-user-chevron${profileMenuOpen ? " open" : ""}`} size={16} aria-hidden="true" />
           </Button>
           {profileMenuOpen && (
             <section id="sidebar-account-options" className="sb-user-menu" aria-label="Account options">
+              <div className="sb-user-menu-header">
+                <span className="sb-user-menu-header-name">{userName || "Account"}</span>
+                {userEmail ? <span className="sb-user-menu-header-email">{userEmail}</span> : null}
+              </div>
+              <div className="sb-user-menu-divider" />
               <Link
                 className="sb-user-menu-item"
                 href={workspaceHref("/profile")}
@@ -325,23 +335,30 @@ export function AppSidebar({
                   }
                 }}
               >
-                View Profile
+                <UserRound className="sb-user-menu-icon" size={16} aria-hidden="true" />
+                View profile
               </Link>
               <Button
-                className="sb-user-menu-item sb-user-menu-theme"
+                className="sb-user-menu-item"
                 onClick={() => {
                   setProfileMenuOpen(false);
                   toggleTheme();
                 }}
               >
-                {theme === "light" ? <><Moon size={16} aria-hidden="true" />{" "}Dark mode</> : <><Sun size={16} aria-hidden="true" />{" "}Light mode</>}
+                {theme === "light"
+                  ? <Moon className="sb-user-menu-icon" size={16} aria-hidden="true" />
+                  : <Sun className="sb-user-menu-icon" size={16} aria-hidden="true" />}
+                {theme === "light" ? "Dark mode" : "Light mode"}
               </Button>
               <div className="sb-user-menu-divider" />
-              <div className="sb-user-menu-section">Switch Workspace</div>
-              {renderWorkspaceOptions()}
+              <div className="sb-user-menu-section" id="sidebar-workspace-heading">Workspaces</div>
+              <div className="sb-user-menu-workspaces" role="group" aria-labelledby="sidebar-workspace-heading">
+                {renderWorkspaceOptions()}
+              </div>
               <div className="sb-user-menu-divider" />
-              <Button className="sb-user-menu-item" onClick={() => void confirmLogout()}>
-                Log Out
+              <Button className="sb-user-menu-item sb-user-menu-logout" onClick={() => void confirmLogout()}>
+                <LogOut className="sb-user-menu-icon" size={16} aria-hidden="true" />
+                Log out
               </Button>
             </section>
           )}
@@ -367,19 +384,19 @@ export function AppSidebar({
           className={`sb-user-menu-item sb-user-menu-workspace${isCurrent ? " active" : ""}${isSwitching ? " switching" : ""}`}
           onClick={() => switchWorkspace(ws)}
           disabled={isCurrent || isSwitching}
+          aria-current={isCurrent ? "true" : undefined}
         >
-          <span className="sb-workspace-icon">
-            {workspaceMark(isSwitching, isCurrent)}
-          </span>
+          <span className="sb-workspace-icon" aria-hidden="true">{ws.name.trim().charAt(0).toUpperCase() || "W"}</span>
           <span className="sb-workspace-name">{ws.name}</span>
+          {workspaceMark(isSwitching, isCurrent)}
         </Button>
       );
     });
   }
 
   function workspaceMark(isSwitching: boolean, isCurrent: boolean) {
-    if (isSwitching) return <span className="sb-workspace-spinner" />;
-    return isCurrent ? "✓" : "○";
+    if (isSwitching) return <span className="sb-workspace-spinner" aria-hidden="true" />;
+    return isCurrent ? <Check className="sb-workspace-check" size={15} aria-hidden="true" /> : null;
   }
 
   return (

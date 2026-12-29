@@ -169,7 +169,7 @@ test("desktop account options expose expanded state and switch to the selected w
   assert.equal(options.getByRole("button", { name: /Household/ }).disabled, true);
   fireEvent.click(options.getByRole("button", { name: /Household/ }));
   assert.equal(requests.filter(({ method }) => method === "POST").length, 0);
-  assert.equal(options.getAllByRole("button", { name: "Log Out" }).length, 1);
+  assert.equal(options.getAllByRole("button", { name: "Log out" }).length, 1);
   client.setQueryData(queryKeys.context("workspace-two"), { workspaceId: "workspace-two", workspaceName: "Outdated name" });
   fireEvent.click(target);
   await waitFor(() => assert.deepEqual(navigation, ["/w/workspace-two"]));
@@ -408,7 +408,7 @@ test("desktop account menus close after outside clicks, profile navigation and t
   fireEvent.mouseDown(document.body);
   assert.ok(!(view.queryByRole("region", { name: "Account options" })));
   menu = await openDesktopAccount(view);
-  fireEvent.click(within(menu).getByRole("link", { name: "View Profile" }));
+  fireEvent.click(within(menu).getByRole("link", { name: "View profile" }));
   assert.ok(!(view.queryByRole("region", { name: "Account options" })));
   assert.equal(ui.window.sessionStorage.getItem("nest:ui:sidebarOpen"), "0");
   for (const [label, theme] of [["Dark mode", "dark"], ["Light mode", "light"]]) {
@@ -421,7 +421,7 @@ test("desktop account menus close after outside clicks, profile navigation and t
   ui.window.sessionStorage.setItem("nest:ui:sidebarOpen", "1");
   fireEvent.click(within(sidebar).getByRole("link", { name: "Transactions", exact: true }));
   menu = await openDesktopAccount(view);
-  fireEvent.click(within(menu).getByRole("link", { name: "View Profile" }));
+  fireEvent.click(within(menu).getByRole("link", { name: "View profile" }));
   assert.equal(ui.window.sessionStorage.getItem("nest:ui:sidebarOpen"), "1");
 });
 
@@ -475,7 +475,7 @@ test("a standalone sidebar keeps receivables accessible after its summary reques
 test("the sidebar mobile logout action asks for confirmation and supports cancellation", async () => {
   const view = show();
   const sidebar = view.getByLabelText("Primary navigation");
-  fireEvent.click(within(sidebar).getByRole("button", { name: "Log Out", exact: true }));
+  fireEvent.click(within(sidebar).getByRole("button", { name: "Log out", exact: true }));
   const dialog = await view.findByRole("dialog", { name: "Log out of Nest?" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel", exact: true }));
   assert.ok(!view.queryByRole("dialog"));
