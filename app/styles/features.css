@@ -15813,6 +15813,16 @@ label.auto-rule-section-label {
   .bp-stat-grid {
     grid-template-columns: 1fr;
   }
+
+  .mcp-token-row,
+  .mcp-endpoint-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  .mcp-token-revoke {
+    justify-self: start;
+  }
 }
 
 .bp-stat {
@@ -16708,16 +16718,4 @@ label.auto-rule-section-label {
   border: 1px dashed var(--color-border);
   border-radius: var(--r-md);
   text-align: center;
-}
-
-@media (max-width: 640px) {
-  .mcp-token-row,
-  .mcp-endpoint-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-2);
-  }
-
-  .mcp-token-revoke {
-    justify-self: start;
-  }
 }
