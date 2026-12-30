@@ -9,12 +9,13 @@ import { useRouter } from "next/navigation";
 import { useTheme } from "./theme-provider";
 import { useConfirmDialog } from "./confirm-dialog";
 import { SidebarSkeleton } from "./ui-skeleton";
+import { SidebarWorkspaceOptions, type SidebarWorkspace } from "./sidebar-workspace-options";
 import { purgePrivateServiceWorkerCaches } from "@/lib/service-worker-cache";
 import { workspaceFetch } from "@/lib/workspace-client";
 import { useWorkspaceId } from "@/components/workspace-provider";
 import { buildWorkspacePath } from "@/lib/workspace-entry";
 import {
-  ChartNoAxesCombined, ChartPie, Check, ChevronUp, Compass,
+  ChartNoAxesCombined, ChartPie, ChevronUp, Compass,
   CreditCard,
   Gift,
   Home,
@@ -34,13 +35,6 @@ import { invalidateWorkspaceQueries, queryKeys, removeWorkspaceQueries } from "@
 import { Button } from "@/components/ui/button";
 import { getInitials } from "@/lib/user-display";
 import { useSidebarMenus } from "@/hooks/use-shell-navigation";
-
-type Workspace = {
-  id: string;
-  name: string;
-  baseCurrency: string;
-  role: string;
-};
 
 type ReceivablesSummary = {
   count: number;
@@ -149,7 +143,7 @@ export function AppSidebar({
     queryFn: async () => {
       const res = await workspaceFetch("/api/workspaces");
       if (!res.ok) throw new Error("Failed to load workspaces");
-      return res.json() as Promise<Workspace[]>;
+      return res.json() as Promise<SidebarWorkspace[]>;
     },
     enabled: profileMenuOpen,
   });
@@ -177,7 +171,7 @@ export function AppSidebar({
     await signOut({ callbackUrl: "/" });
   };
 
-  const switchWorkspace = async (nextWorkspace: Workspace) => {
+  const switchWorkspace = async (nextWorkspace: SidebarWorkspace) => {
     const workspaceId = nextWorkspace.id;
     setSwitchingWorkspaceId(workspaceId);
     setIsTransitioning(true);
@@ -353,7 +347,14 @@ export function AppSidebar({
               <div className="sb-user-menu-divider" />
               <div className="sb-user-menu-section" id="sidebar-workspace-heading">Workspaces</div>
               <div className="sb-user-menu-workspaces" role="group" aria-labelledby="sidebar-workspace-heading">
-                {renderWorkspaceOptions()}
+                <SidebarWorkspaceOptions
+                  workspaces={workspacesQuery.data}
+                  isLoading={workspacesQuery.isLoading}
+                  isError={workspacesQuery.isError}
+                  currentWorkspaceId={resolvedContext?.workspaceId}
+                  switchingWorkspaceId={switchingWorkspaceId}
+                  onSwitch={switchWorkspace}
+                />
               </div>
               <div className="sb-user-menu-divider" />
               <Button className="sb-user-menu-item sb-user-menu-logout" onClick={() => void confirmLogout()}>
@@ -365,38 +366,6 @@ export function AppSidebar({
         </div>
       </div>
     );
-  }
-
-  function renderWorkspaceOptions() {
-    if (workspacesQuery.isLoading) return (
-      <div className="sb-user-menu-item sb-user-menu-loading">
-        <span className="sb-workspace-spinner" />{" "}
-        Loading...
-      </div>
-    );
-    if (workspacesQuery.isError) return <div className="sb-user-menu-item">Workspaces could not be loaded.</div>;
-    return workspacesQuery.data?.map((ws) => {
-      const isCurrent = ws.id === resolvedContext?.workspaceId;
-      const isSwitching = switchingWorkspaceId === ws.id;
-      return (
-        <Button
-          key={ws.id}
-          className={`sb-user-menu-item sb-user-menu-workspace${isCurrent ? " active" : ""}${isSwitching ? " switching" : ""}`}
-          onClick={() => switchWorkspace(ws)}
-          disabled={isCurrent || isSwitching}
-          aria-current={isCurrent ? "true" : undefined}
-        >
-          <span className="sb-workspace-icon" aria-hidden="true">{ws.name.trim().charAt(0).toUpperCase() || "W"}</span>
-          <span className="sb-workspace-name">{ws.name}</span>
-          {workspaceMark(isSwitching, isCurrent)}
-        </Button>
-      );
-    });
-  }
-
-  function workspaceMark(isSwitching: boolean, isCurrent: boolean) {
-    if (isSwitching) return <span className="sb-workspace-spinner" aria-hidden="true" />;
-    return isCurrent ? <Check className="sb-workspace-check" size={15} aria-hidden="true" /> : null;
   }
 
   return (
