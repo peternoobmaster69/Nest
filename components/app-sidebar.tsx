@@ -346,7 +346,7 @@ export function AppSidebar({
               </Button>
               <div className="sb-user-menu-divider" />
               <div className="sb-user-menu-section" id="sidebar-workspace-heading">Workspaces</div>
-              <div className="sb-user-menu-workspaces" role="group" aria-labelledby="sidebar-workspace-heading">
+              <fieldset className="sb-user-menu-workspaces" aria-labelledby="sidebar-workspace-heading">
                 <SidebarWorkspaceOptions
                   workspaces={workspacesQuery.data}
                   isLoading={workspacesQuery.isLoading}
@@ -355,7 +355,7 @@ export function AppSidebar({
                   switchingWorkspaceId={switchingWorkspaceId}
                   onSwitch={switchWorkspace}
                 />
-              </div>
+              </fieldset>
               <div className="sb-user-menu-divider" />
               <Button className="sb-user-menu-item sb-user-menu-logout" onClick={() => void confirmLogout()}>
                 <LogOut className="sb-user-menu-icon" size={16} aria-hidden="true" />

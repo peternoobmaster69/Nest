@@ -115,8 +115,8 @@
       "deepmerge-ts": "8.0.0",
       "effect": "3.22.1"
     },
-    "glob": "14.0.6",
-    "js-yaml": "4.3.2",
+    "glob": "15.0.21",
+    "js-yaml": "4.3.3",
     "minimatch@>=7 <11.0.10": "11.0.30",
     "postcss": "8.5.23",
     "remarkable": {
