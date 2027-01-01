@@ -49,6 +49,17 @@ npm run db:phase4:preflight
 
 See [security architecture](../architecture/security.md) for the complete trust model.
 
+### Vercel previews
+
+Vercel previews run with `NODE_ENV=production`, so they must pass the same startup configuration checks. Give each preview environment a stable HTTPS domain and configure these variables for the **Preview** target:
+
+- `NEXTAUTH_URL` and `WEBAUTHN_ORIGIN`: the same preview origin, such as `https://preview.example.com`.
+- `WEBAUTHN_RP_ID`: that origin's hostname, such as `preview.example.com`.
+
+Keep separate Production values for the production domain. Sharing production WebAuthn values with a different preview `NEXTAUTH_URL` causes the instrumentation hook to reject startup and every server request to return 500, even when the build succeeds. Use the configured preview domain for sign-in and register its OAuth callback URL with each enabled provider.
+
+After changing Vercel environment variables, create a new deployment; existing deployments retain their original configuration. Verify the new preview's landing page and authentication endpoints, and check runtime logs for startup errors.
+
 ## Deployment Sequence
 
 1. Back up the database according to the hosting platform's approved procedure.

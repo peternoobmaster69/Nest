@@ -63,8 +63,8 @@ prisma.workspaceInvite = {
 prisma.workspaceAuditLog = {
   findMany: delegate("workspaceAuditLog", "findMany", () => [{ id: "audit-one", details: "Owner-only audit details" }]),
   count: delegate("workspaceAuditLog", "count", () => 1),
-  create: delegate("workspaceAuditLog", "create", () => ({ id: "write-audit-one" })),
-  update: delegate("workspaceAuditLog", "update", ({ data }) => ({ id: "write-audit-one", ...data })),
+  create: delegate("workspaceAuditLog", "create", ({ data }) => ({ ...data })),
+  update: delegate("workspaceAuditLog", "update", ({ where, data }) => ({ id: where.id, ...data })),
 };
 mock.module("../lib/prisma.ts", { namedExports: { prisma } });
 mock.module("../lib/server-session.ts", { namedExports: {
@@ -75,9 +75,15 @@ const { registerCoreFinanceTools } = require("../lib/mcp/tools/core-finance.ts")
 const { registerRewardsNotesLegacyTools } = require("../lib/mcp/tools/rewards-notes-legacy.ts");
 const { registerCardsAndAlertsTools } = require("../lib/mcp/tools/cards-and-alerts.ts");
 
-beforeEach(() => {
+beforeEach((t) => {
   calls.length = 0;
   sessionLookups = 0;
+  const previousSecret = process.env.NEXTAUTH_SECRET;
+  process.env.NEXTAUTH_SECRET = "mcp-business-test-confirmation-secret-32-characters";
+  t.after(() => {
+    if (previousSecret === undefined) delete process.env.NEXTAUTH_SECRET;
+    else process.env.NEXTAUTH_SECRET = previousSecret;
+  });
 });
 
 async function connect(t, { role = "EDITOR", scope = "WRITE" } = {}) {
@@ -108,6 +114,18 @@ function queryFor(operation) {
   return calls.find((call) => call.operation === operation)?.query;
 }
 
+async function previewThenConfirm(client, request) {
+  const previousCalls = calls.length;
+  const preview = data(await client.callTool(request));
+  assert.equal(preview.status, "PREVIEW");
+  assert.equal(preview.tool, request.name);
+  assert.equal(calls.length, previousCalls, "Preview must not query or mutate domain data or create an audit attempt");
+  return client.callTool({
+    ...request,
+    arguments: { ...request.arguments, confirmation: { token: preview.confirmationToken, confirmed: true } },
+  });
+}
+
 for (const role of ["VIEWER", "EDITOR"]) {
   test(`${role} MCP clients cannot discover audit tools or read pending invitations`, async (t) => {
     const client = await connect(t, { role, scope: "READ" });
@@ -136,7 +154,7 @@ test("OWNER MCP clients can read workspace-scoped invitations and audit entries"
 for (const name of ["create_account", "update_account"]) {
   test(`${name} rejects foreign account types without changing financial accounts`, async (t) => {
     const client = await connect(t);
-    const result = await client.callTool({ name, arguments: { id: "bank-one", name: "Daily bank", accountTypeId: "type-two" } });
+    const result = await previewThenConfirm(client, { name, arguments: { id: "bank-one", name: "Daily bank", accountTypeId: "type-two" } });
     assert.equal(result.isError, true);
     assert.match(result.content[0].text, /Account type not found in workspace/);
     assert.deepEqual(domainWrites(), []);
@@ -146,7 +164,7 @@ for (const name of ["create_account", "update_account"]) {
   test(`${name} accepts local account types and permits clearing the relationship`, async (t) => {
     const client = await connect(t);
     for (const accountTypeId of ["type-one", null]) {
-      const account = data(await client.callTool({ name, arguments: { id: "bank-one", name: "Daily bank", accountTypeId } }));
+      const account = data(await previewThenConfirm(client, { name, arguments: { id: "bank-one", name: "Daily bank", accountTypeId } }));
       assert.equal(account.accountTypeId, accountTypeId);
     }
     assert.equal(domainWrites().length, 2);
@@ -155,7 +173,7 @@ for (const name of ["create_account", "update_account"]) {
 
 test("update_note rejects foreign lists before changing the note", async (t) => {
   const client = await connect(t);
-  const result = await client.callTool({ name: "update_note", arguments: { id: "note-one", noteListId: "list-two" } });
+  const result = await previewThenConfirm(client, { name: "update_note", arguments: { id: "note-one", noteListId: "list-two" } });
   assert.equal(result.isError, true);
   assert.match(result.content[0].text, /Note list not found in workspace/);
   assert.deepEqual(queryFor("noteList.findFirst").where, { id: "list-two", workspaceId });
@@ -165,7 +183,7 @@ test("update_note rejects foreign lists before changing the note", async (t) => 
 test("update_note accepts a local list, a cleared list, and a title-only change", async (t) => {
   const client = await connect(t);
   for (const patch of [{ noteListId: "list-one" }, { noteListId: null }, { title: "Updated title" }]) {
-    const updated = data(await client.callTool({ name: "update_note", arguments: { id: "note-one", ...patch } }));
+    const updated = data(await previewThenConfirm(client, { name: "update_note", arguments: { id: "note-one", ...patch } }));
     for (const [key, value] of Object.entries(patch)) assert.equal(updated[key], value);
   }
   assert.equal(domainWrites().length, 3);
@@ -176,7 +194,7 @@ const receivableInput = { title: "Dinner reimbursement", amountCents: 1250, date
 
 test("bearer-only receivable creation accepts a local active bank and its active budget without a browser session", async (t) => {
   const client = await connect(t);
-  const created = data(await client.callTool({ name: "create_receivable", arguments: { ...receivableInput, accountId: "bank-one", budgetId: "budget-one" } }));
+  const created = data(await previewThenConfirm(client, { name: "create_receivable", arguments: { ...receivableInput, accountId: "bank-one", budgetId: "budget-one" } }));
   assert.equal(created.workspaceId, workspaceId);
   assert.equal(created.accountId, "bank-one");
   assert.equal(created.budgetId, "budget-one");
@@ -190,7 +208,7 @@ test("bearer-only receivable creation accepts a local active bank and its active
 
 test("receivables may omit a source account without attaching stray source identifiers", async (t) => {
   const client = await connect(t);
-  const created = data(await client.callTool({ name: "create_receivable", arguments: receivableInput }));
+  const created = data(await previewThenConfirm(client, { name: "create_receivable", arguments: receivableInput }));
   for (const key of ["accountId", "budgetId", "sourceWorkspaceId", "sourceAccountId", "sourceBudgetId"]) assert.equal(created[key], null);
   assert.equal(sessionLookups, 0);
 });
@@ -206,7 +224,7 @@ for (const [label, source] of [
 ]) {
   test(`receivable creation rejects a ${label} before changing receivables`, async (t) => {
     const client = await connect(t);
-    const result = await client.callTool({ name: "create_receivable", arguments: { ...receivableInput, ...source } });
+    const result = await previewThenConfirm(client, { name: "create_receivable", arguments: { ...receivableInput, ...source } });
     assert.equal(result.isError, true);
     assert.deepEqual(domainWrites(), []);
     assert.equal(sessionLookups, 0);
@@ -219,7 +237,7 @@ test("card alert updates accept only statuses supported by the database", async 
   assert.equal(ignored.isError, true);
   assert.deepEqual(calls, []);
   for (const parseStatus of ["PENDING", "PARSED", "PROCESSING", "PROCESSED", "DUPLICATE", "FAILED"]) {
-    const updated = data(await client.callTool({ name: "update_card_alert_status", arguments: { id: "alert-one", parseStatus } }));
+    const updated = data(await previewThenConfirm(client, { name: "update_card_alert_status", arguments: { id: "alert-one", parseStatus } }));
     assert.equal(updated.parseStatus, parseStatus);
   }
 });
@@ -230,12 +248,12 @@ for (const [name, parentField, localId, foreignId, model] of [
 ]) {
   test(`${name} uses the shared workspace reference check before accepting its parent`, async (t) => {
     const client = await connect(t);
-    const rejected = await client.callTool({ name, arguments: { [parentField]: foreignId, name: "Travel" } });
+    const rejected = await previewThenConfirm(client, { name, arguments: { [parentField]: foreignId, name: "Travel" } });
     assert.equal(rejected.isError, true);
     assert.match(rejected.content[0].text, /not found in workspace/);
     assert.deepEqual(domainWrites(), []);
     assert.deepEqual(queryFor(`${model}.findFirst`).where, { id: foreignId, workspaceId });
-    const created = data(await client.callTool({ name, arguments: { [parentField]: localId, name: " Travel " } }));
+    const created = data(await previewThenConfirm(client, { name, arguments: { [parentField]: localId, name: " Travel " } }));
     assert.equal(created.workspaceId, workspaceId);
     assert.equal(created[parentField], localId);
     assert.equal(created.name, "Travel");
@@ -251,7 +269,7 @@ for (const [name, parentField, localId, foreignId, model] of [
 
 test("budget creation preserves explicit planning values after workspace validation", async (t) => {
   const client = await connect(t);
-  const created = data(await client.callTool({ name: "create_budget", arguments: {
+  const created = data(await previewThenConfirm(client, { name: "create_budget", arguments: {
     accountId: "bank-one", name: "Travel", icon: "plane", targetCents: 4000, availableCents: 1200, isSavings: true,
   } }));
   assert.equal(created.icon, "plane");
@@ -266,13 +284,13 @@ for (const [name, localId, foreignId] of [
 ]) {
   test(`${name} preserves partial name/icon updates and refuses foreign records`, async (t) => {
     const client = await connect(t);
-    const foreign = await client.callTool({ name, arguments: { id: foreignId, name: "Changed" } });
+    const foreign = await previewThenConfirm(client, { name, arguments: { id: foreignId, name: "Changed" } });
     assert.equal(foreign.isError, true);
     assert.deepEqual(domainWrites(), []);
-    const renamed = data(await client.callTool({ name, arguments: { id: localId, name: " New name " } }));
+    const renamed = data(await previewThenConfirm(client, { name, arguments: { id: localId, name: " New name " } }));
     assert.equal(renamed.name, "New name");
     assert.equal(Object.hasOwn(renamed, "icon"), false);
-    const cleared = data(await client.callTool({ name, arguments: { id: localId, icon: null } }));
+    const cleared = data(await previewThenConfirm(client, { name, arguments: { id: localId, icon: null } }));
     assert.equal(cleared.icon, null);
     assert.equal(Object.hasOwn(cleared, "name"), false);
   });
