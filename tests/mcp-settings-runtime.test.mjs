@@ -294,18 +294,19 @@ for (const [reason, failure, message] of [
 test("MCP copy actions produce exact endpoint, secret, and client JSON while stale timers preserve the latest feedback", async () => {
   const view = show();
   await loaded(view);
-  ui.fireEvent.click(view.getByRole("button", { name: "Copy URL" }));
+  // A recorded clipboard write precedes the handler's state update; flush both before checking feedback.
+  await ui.act(async () => ui.fireEvent.click(view.getByRole("button", { name: "Copy URL" })));
   await view.findByRole("button", { name: "Copied" });
   assert.deepEqual(clipboardWrites, [`${ui.window.location.origin}/api/mcp`]);
   await submit(view);
   await view.findByRole("button", { name: "Copy token" });
-  ui.fireEvent.click(view.getByRole("button", { name: "Copy token" }));
-  await ui.waitFor(() => assert.equal(clipboardWrites.at(-1), rawToken));
+  await ui.act(async () => ui.fireEvent.click(view.getByRole("button", { name: "Copy token" })));
+  assert.equal(clipboardWrites.at(-1), rawToken);
   assert.ok(view.getByRole("button", { name: "Copy URL" }));
   await ui.act(async () => copyTimeouts[0]());
   assert.equal(view.queryByRole("button", { name: "Copy token" }), null);
-  ui.fireEvent.click(view.getByRole("button", { name: "Copy JSON" }));
-  await ui.waitFor(() => assert.equal(clipboardWrites.length, 3));
+  await ui.act(async () => ui.fireEvent.click(view.getByRole("button", { name: "Copy JSON" })));
+  assert.equal(clipboardWrites.length, 3);
   assert.deepEqual(JSON.parse(clipboardWrites[2]), { mcpServers: { nest: {
     type: "http", url: `${ui.window.location.origin}/api/mcp`, headers: { Authorization: `Bearer ${rawToken}` },
   } } });
@@ -315,8 +316,8 @@ test("MCP copy actions produce exact endpoint, secret, and client JSON while sta
   await ui.act(async () => copyTimeouts[2]());
   assert.ok(view.getByRole("button", { name: "Copy JSON" }));
   assert.equal(view.queryByRole("button", { name: "Copied" }), null);
-  ui.fireEvent.click(view.getByRole("button", { name: "Copy command" }));
-  await ui.waitFor(() => assert.equal(clipboardWrites.length, 4));
+  await ui.act(async () => ui.fireEvent.click(view.getByRole("button", { name: "Copy command" })));
+  assert.equal(clipboardWrites.length, 4);
   assert.equal(clipboardWrites[3], `claude mcp add --transport http nest ${ui.window.location.origin}/api/mcp --header "Authorization: Bearer ${rawToken}"`);
 });
 
