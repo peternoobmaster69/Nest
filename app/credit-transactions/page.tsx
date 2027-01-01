@@ -11,7 +11,7 @@ export default async function CreditTransactionsRoute() {
 
   const creditCards = await prisma.creditCardAccount.findMany({
     where: { workspaceId, isActive: true },
-    select: { id: true, cardName: true, bankName: true, last4Digit: true },
+    select: { id: true, cardName: true, bankName: true, last4Digit: true, statementDay: true, paymentDueDay: true },
     orderBy: [{ bankName: "asc" }, { cardName: "asc" }],
   });
 

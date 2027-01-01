@@ -548,7 +548,7 @@
 
   .cct-mobile-period-selectors {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(112px, 0.65fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
 
@@ -11156,12 +11156,6 @@ html[data-mobile-more-open="true"] .scroll-to-top-button {
   animation: cct-mobile-card-dropdown-in var(--duration-fast) var(--ease-decelerate);
 }
 
-.cct-mobile-year-dropdown {
-  right: 0;
-  left: auto;
-  width: min(180px, calc(100vw - 24px));
-}
-
 .cct-mobile-period-option {
   width: 100%;
   min-height: 44px;
@@ -11354,7 +11348,27 @@ html[data-mobile-more-open="true"] .scroll-to-top-button {
 }
 
 /* Month Tabs */
+.cct-period-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cct-period-filters > .cct-mobile-period-selectors {
+  flex: 1;
+  min-width: 0;
+}
+
+.cct-filter-year {
+  flex: 0 0 100px;
+  width: 100px;
+  min-height: 44px;
+}
+
 .cct-period-bar {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -11398,19 +11412,6 @@ html[data-mobile-more-open="true"] .scroll-to-top-button {
 .cct-month-tabs-shell.is-scrolled .cct-month-tab-all {
   min-width: 52px;
   padding-inline: 14px;
-}
-
-.cct-year-picker {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex-shrink: 0;
-  min-width: 120px;
-}
-
-.cct-year-picker .label {
-  margin-bottom: 0;
-  font-size: 11px;
 }
 
 .cct-month-tab {
@@ -12041,6 +12042,21 @@ html[data-mobile-more-open="true"] .scroll-to-top-button {
   min-width: 0;
 }
 
+.cct-card-schedule {
+  display: grid;
+  gap: 8px;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.cct-card-schedule p {
+  margin: 0;
+}
+
+.cct-card-schedule .btn {
+  justify-self: start;
+}
+
 .cct-receivable-form .markdown-preview {
   min-height: 300px;
 }
@@ -12158,6 +12174,7 @@ html[data-mobile-more-open="true"] .scroll-to-top-button {
   }
 
   .cct-period-bar {
+    display: none;
     flex-direction: column;
     align-items: stretch;
   }
@@ -12173,10 +12190,6 @@ html[data-mobile-more-open="true"] .scroll-to-top-button {
 
   .cct-month-tabs {
     width: 100%;
-  }
-
-  .cct-year-picker {
-    min-width: 0;
   }
 
   .cct-summary {

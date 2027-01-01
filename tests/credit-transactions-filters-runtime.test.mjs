@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createCreditTransactionsHarness, cardFixture, creditFixture, creditResponse } from "./credit-transactions-page-harness.mjs";
 
-const { ui, fixtures, requests, setUrl, show, loaded, change } = await createCreditTransactionsHarness();
+const { ui, fixtures, requests, setUrl, show, loaded } = await createCreditTransactionsHarness();
 const lastFilter = () => requests.filter(({ url }) => url.pathname === "/api/credit-transactions").at(-1)?.url.searchParams;
 const expectFilter = async fields => ui.waitFor(() => {
   for (const [name, value] of Object.entries(fields)) assert.equal(lastFilter()?.get(name), value);
@@ -10,33 +10,32 @@ const expectFilter = async fields => ui.waitFor(() => {
 const cardTrigger = view => view.container.querySelector(".cct-mobile-card-trigger");
 const cardOptions = view => ui.within(view.getByRole("group", { name: "Credit cards" }));
 
-for (const [month, expected, label] of [["all", null, "All months"], ["-1", null, "All months"], ["1", "1", "Jan"], ["12", "12", "Dec"], ["13", "10", "Oct"], ["bad", "10", "Oct"]]) {
+for (const [month, expected, label] of [["all", null, "All months"], ["-1", null, "All months"], ["1", "1", "Jan 2026"], ["12", "12", "Dec 2026"], ["13", "10", "Oct 2026"], ["bad", "10", "Oct 2026"]]) {
   test(`URL statement month ${month} uses the supported period or the current-month fallback`, async () => {
-    document.cookie = "nest_credit_tx_month=2; Path=/";
+    document.cookie = "nest_credit_tx_month=2026-03; Path=/";
     setUrl(`cardId=card-one&month=${month}&year=2026`);
     const view = show();
     await loaded(view);
-    await expectFilter({ month: expected });
+    await expectFilter({ month: expected, year: expected && "2026" });
     assert.equal(view.getByRole("button", { name: "Statement month", exact: true }).textContent, label);
   });
 }
 
-for (const [saved, expected] of [["-1", null], ["0", "1"], ["11", "12"], ["12", "10"], ["bad", "10"]]) {
-  test(`saved statement month ${saved} is restored only when valid`, async () => {
+for (const [saved, month, year] of [["all", null, null], ["2026-01", "1", "2026"], ["2025-12", "12", "2025"], ["2026-13", "10", "2026"], ["2019-05", "10", "2026"], ["11", "10", "2026"], ["bad", "10", "2026"]]) {
+  test(`saved statement period ${saved} is restored only when valid`, async () => {
     document.cookie = `nest_credit_tx_month=${saved}; Path=/`;
     document.cookie = "nest_credit_tx_card=card-two; Path=/";
     setUrl("");
     const view = show([cardFixture(), cardFixture({ id: "card-two", cardName: "Travel card" })]);
     await loaded(view);
-    await expectFilter({ cardId: "card-two", month: expected });
+    await expectFilter({ cardId: "card-two", month, year });
     assert.ok(ui.within(cardTrigger(view)).getByText("Travel card"));
   });
 }
 
 test("URL filters take precedence over saved card, month, year and unaccounted preferences", async () => {
   document.cookie = "nest_credit_tx_card=card-two; Path=/";
-  document.cookie = "nest_credit_tx_month=4; Path=/";
-  sessionStorage.setItem("nest:view:credit-transactions:year", "2024");
+  document.cookie = "nest_credit_tx_month=2024-05; Path=/";
   sessionStorage.setItem("nest:view:credit-transactions:unaccounted", "true");
   setUrl("cardId=card-one&month=2&year=2025&unaccounted=0");
   const view = show([cardFixture(), cardFixture({ id: "card-two", cardName: "Travel card" })]);
@@ -106,45 +105,60 @@ test("card search matches name, bank and final digits, reports no results, and c
   assert.equal(cardOptions(view).getAllByRole("button").length, 8);
 });
 
-test("month and year pickers show due-date urgency, select periods and close other open pickers", async () => {
-  fixtures.set("GET /api/credit-transactions/payment-due", { months: [{ statementMonth: 9, paymentDueDate: "2026-10-13" }, { statementMonth: 10, paymentDueDate: "2026-10-20" }] });
+test("the month picker lists months with their year, shows due-date urgency and closes the card picker", async () => {
+  fixtures.set("GET /api/credit-transactions/payment-due", ({ url }) => Response.json({ months: url.searchParams.get("year") === "2026"
+    ? [{ statementMonth: 9, paymentDueDate: "2026-10-13" }, { statementMonth: 10, paymentDueDate: "2026-10-20" }]
+    : [] }));
   const view = show();
   await loaded(view);
   const month = view.getByRole("button", { name: "Statement month", exact: true });
-  const year = view.getByRole("button", { name: "Statement year", exact: true });
+  assert.equal(view.getByRole("combobox", { name: "Statement year" }).value, "2026");
+  assert.equal(view.queryByLabelText("Statement Year"), null);
   await ui.waitFor(() => assert.equal(month.classList.contains("is-due-later"), true));
   ui.fireEvent.click(cardTrigger(view));
   ui.fireEvent.click(month);
   assert.ok(!view.queryByRole("group", { name: "Credit cards" }));
   const months = ui.within(view.getByRole("group", { name: "Statement months" }));
-  assert.equal(months.getByRole("button", { name: "Sep, payment due" }).classList.contains("is-due-soon"), true);
-  assert.equal(months.getByRole("button", { name: "Oct, payment due" }).classList.contains("is-due-later"), true);
-  assert.equal(months.getByRole("button", { name: "Oct, payment due" }).getAttribute("aria-pressed"), "true");
-  ui.fireEvent.click(months.getByRole("button", { name: "Sep, payment due" }));
-  await expectFilter({ month: "9" });
+  assert.deepEqual(months.getAllByRole("button").slice(0, 4).map(option => option.textContent), ["All months", "Dec 2026", "Nov 2026", "Oct 2026"]);
+  assert.equal(months.getByRole("button", { name: "Sep 2026, payment due" }).classList.contains("is-due-soon"), true);
+  assert.equal(months.getByRole("button", { name: "Oct 2026, payment due" }).classList.contains("is-due-later"), true);
+  assert.equal(months.getByRole("button", { name: "Oct 2026, payment due" }).getAttribute("aria-pressed"), "true");
+  assert.equal(months.queryByRole("button", { name: "Sep 2025" }), null);
+  ui.fireEvent.click(months.getByRole("button", { name: "Sep 2026, payment due" }));
+  await expectFilter({ month: "9", year: "2026" });
   assert.equal(month.getAttribute("aria-expanded"), "false");
   assert.equal(month.classList.contains("is-due-soon"), true);
   ui.fireEvent.click(month);
-  ui.fireEvent.click(year);
-  assert.ok(!view.queryByRole("group", { name: "Statement months" }));
-  const years = ui.within(view.getByRole("group", { name: "Statement years" }));
-  assert.equal(years.getByRole("button", { name: "2026" }).getAttribute("aria-pressed"), "true");
-  ui.fireEvent.click(years.getByRole("button", { name: "2025" }));
-  await expectFilter({ year: "2025" });
-  ui.fireEvent.click(year);
   ui.fireEvent.click(cardTrigger(view));
-  assert.ok(!view.queryByRole("group", { name: "Statement years" }));
+  assert.ok(!view.queryByRole("group", { name: "Statement months" }));
   ui.fireEvent.click(month);
   ui.fireEvent.click(view.getByRole("button", { name: "All months" }));
-  await expectFilter({ month: null });
+  await expectFilter({ month: null, year: null });
+  assert.equal(month.textContent, "All months");
   assert.equal(month.classList.contains("is-due-soon"), false);
   assert.equal(month.classList.contains("is-due-later"), false);
+  assert.match(document.cookie, /nest_credit_tx_month=all/);
+});
+
+test("the year selector bounds the month picker and loads due dates for the selected year", async () => {
+  const view = show();
+  await loaded(view);
+  const month = view.getByRole("button", { name: "Statement month", exact: true });
+  ui.fireEvent.change(view.getByRole("combobox", { name: "Statement year" }), { target: { value: "2023" } });
+  await expectFilter({ month: "10", year: "2023" });
+  ui.fireEvent.click(month);
+  const months = ui.within(view.getByRole("group", { name: "Statement months" }));
+  assert.equal(months.getAllByRole("button").length, 13);
+  ui.fireEvent.click(months.getByRole("button", { name: "Dec 2023" }));
+  await expectFilter({ month: "12", year: "2023" });
+  assert.equal(month.textContent, "Dec 2023");
+  assert.deepEqual(requests.filter(({ url }) => url.pathname === "/api/credit-transactions/payment-due").map(({url}) => url.searchParams.get("year")), ["2026", "2023"]);
 });
 
 test("picker dismissal respects inside clicks, outside clicks and Escape", async () => {
   const view = show();
   await loaded(view);
-  for (const trigger of [cardTrigger(view), view.getByRole("button", { name: "Statement month", exact: true }), view.getByRole("button", { name: "Statement year", exact: true })]) {
+  for (const trigger of [cardTrigger(view), view.getByRole("button", { name: "Statement month", exact: true })]) {
     ui.fireEvent.click(trigger);
     ui.fireEvent.pointerDown(view.getByRole("group"));
     ui.fireEvent.keyDown(document, { key: "Tab" });
@@ -162,8 +176,7 @@ test("mobile filters use native buttons and restore keyboard focus after selecti
   await loaded(view);
   for (const { trigger, groupName, choiceName, key, filter } of [
     { trigger: cardTrigger(view), groupName: "Credit cards", choiceName: /Travel card/, key: "{Enter}", filter: { cardId: "card-two" } },
-    { trigger: view.getByRole("button", { name: "Statement month", exact: true }), groupName: "Statement months", choiceName: "Feb", key: " ", filter: { month: "2" } },
-    { trigger: view.getByRole("button", { name: "Statement year", exact: true }), groupName: "Statement years", choiceName: "2025", key: "{Enter}", filter: { year: "2025" } },
+    { trigger: view.getByRole("button", { name: "Statement month", exact: true }), groupName: "Statement months", choiceName: "Dec 2026", key: " ", filter: { month: "12", year: "2026" } },
   ]) {
     trigger.focus();
     await ui.user.keyboard("{Enter}");
@@ -213,12 +226,37 @@ test("desktop card and month rails navigate, center selected filters and update 
   months.scrollLeft = 15;
   ui.fireEvent.scroll(months);
   assert.equal(months.parentElement.classList.contains("is-scrolled"), true);
-  ui.fireEvent.click(ui.within(months).getByRole("button", { name: "Mar" }));
-  await expectFilter({ month: "3" });
+  const tabs = () => ui.within(months).getAllByRole("button").map(tab => tab.textContent);
+  assert.deepEqual([tabs()[0], ...tabs().slice(-3)], ["Jan 2026", "Oct 2026", "Nov 2026", "Dec 2026"]);
+  assert.equal(ui.within(months).getByRole("button", { name: "Oct 2026" }).getAttribute("aria-pressed"), "true");
+  ui.fireEvent.change(view.getByRole("combobox", { name: "Statement year" }), { target: { value: "2025" } });
+  ui.fireEvent.click(ui.within(months).getByRole("button", { name: "Dec 2025" }));
+  await expectFilter({ month: "12", year: "2025" });
+  assert.match(document.cookie, /nest_credit_tx_month=2025-12/);
   ui.fireEvent.click(view.getByRole("button", { name: "All", exact: true }));
-  await expectFilter({ month: null });
-  change(view, "Statement Year", "2023");
-  await expectFilter({ year: "2023" });
+  await expectFilter({ month: null, year: null });
+  assert.equal(ui.within(months).queryByRole("button", { pressed: true }), null);
+  ui.fireEvent.change(view.getByRole("combobox", { name: "Statement year" }), { target: { value: "2024" } });
+  assert.equal(tabs()[0], "Jan 2024");
+  assert.equal(tabs().length, 12);
+  ui.fireEvent.click(ui.within(months).getByRole("button", { name: "Jan 2024" }));
+  await expectFilter({ month: "1", year: "2024" });
+});
+
+test("a statement reached across the year boundary labels dates from the other calendar year", async () => {
+  fixtures.set("GET /api/credit-transactions", creditResponse([
+    creditFixture({ id: "next-year", subject: "Cafe", transactionDate: "2026-01-03T00:00:00.000Z", statementMonth: 12, statementYear: 2025 }),
+    creditFixture({ id: "same-year", subject: "Year-end dinner", transactionDate: "2025-12-30T00:00:00.000Z", statementMonth: 12, statementYear: 2025 }),
+  ]));
+  setUrl("cardId=card-one&month=1&year=2026");
+  const view = show();
+  await loaded(view);
+  const months = ui.within(view.container.querySelector(".cct-month-tabs"));
+  ui.fireEvent.change(view.getByRole("combobox", { name: "Statement year" }), { target: { value: "2025" } });
+  ui.fireEvent.click(months.getByRole("button", { name: "Dec 2025" }));
+  await expectFilter({ month: "12", year: "2025" });
+  assert.equal(view.getByRole("button", { name: "Statement month", exact: true }).textContent, "Dec 2025");
+  await ui.waitFor(() => assert.deepEqual([...view.container.querySelectorAll(".cct-tx-day")].map(node => node.textContent), ["3 Jan 2026", "30 Dec"]));
 });
 
 test("all-card counts and the picker remain usable when every transaction is already accounted", async () => {
@@ -230,6 +268,5 @@ test("all-card counts and the picker remain usable when every transaction is alr
   assert.ok(!cardTrigger(view).querySelector(".cct-mobile-card-count"));
   ui.fireEvent.click(cardTrigger(view));
   assert.ok(!view.getByRole("group").querySelector(".cct-mobile-card-count"));
-  ui.fireEvent.click(view.getByRole("button", { name: "Statement year", exact: true }));
-  assert.equal(view.getByRole("button", { name: "2030" }).getAttribute("aria-pressed"), "true");
+  await expectFilter({ month: null, year: null });
 });

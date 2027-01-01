@@ -5,7 +5,7 @@ import { createReactHarness } from "./react-harness.mjs";
 import { bankFixture, budgetFixture, deferred } from "./transactions-page-harness.mjs";
 
 export { bankFixture, budgetFixture, deferred };
-export const cardFixture = (overrides = {}) => ({ id: "card-one", cardName: "Daily card", bankName: "DBS", last4Digit: "1234", ...overrides });
+export const cardFixture = (overrides = {}) => ({ id: "card-one", cardName: "Daily card", bankName: "DBS", last4Digit: "1234", statementDay: 15, paymentDueDay: 20, ...overrides });
 export const creditFixture = (overrides = {}) => ({
   id: "cafe", updatedAt: "2026-10-10T08:00:00.000Z", creditCardId: "card-one", transactionDate: "2026-10-10T00:00:00.000Z",
   paymentDueDate: "2026-10-20T00:00:00.000Z", statementMonth: 10, statementYear: 2026, amountCents: 1200,

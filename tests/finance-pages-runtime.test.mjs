@@ -28,7 +28,7 @@ const { SettingsPage } = require("../components/settings-page.tsx");
 const { CollaboratorsPage } = require("../components/collaborators-page.tsx");
 const { ConfirmDialogProvider } = require("../components/confirm-dialog.tsx");
 
-const card = { id: "card-one", cardName: "Daily card", bankName: "DBS", last4Digit: "1234" };
+const card = { id: "card-one", cardName: "Daily card", bankName: "DBS", last4Digit: "1234", statementDay: 15, paymentDueDay: 20 };
 const rewardProps = { initialCreditCards: [], initialFrequentFlyers: [], initialHotelRewards: [], initialConversions: [], availableCards: [] };
 
 let client;
