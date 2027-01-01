@@ -76,6 +76,8 @@ export type CreditCardPaymentResponse = {
 };
 
 export type PaymentDueMonthsResponse = {
+  availableMonths: number[];
+  availableYears: number[];
   months: Array<{
     statementMonth: number;
     paymentDueDate: string;
@@ -104,16 +106,31 @@ export function getStatementPeriodKey(year: number, month: number) {
   return `${year}-${String(month + 1).padStart(2, "0")}`;
 }
 
-export function getStatementPeriodOptions(year: number): StatementPeriodOption[] {
-  return MONTHS.map((label, month) => ({
-    year, month, key: getStatementPeriodKey(year, month), label: `${label} ${year}`,
-  }));
+export function getStatementPeriodOptions(year: number, availableMonths: number[]): StatementPeriodOption[] {
+  return availableMonths.map((statementMonth) => {
+    const month = statementMonth - 1;
+    return { year, month, key: getStatementPeriodKey(year, month), label: `${MONTHS[month]} ${year}` };
+  });
+}
+
+export function getStatementPeriodPresentation(year: number, month: number) {
+  if (month < 0) return { key: null, label: "All months" };
+  return { key: getStatementPeriodKey(year, month), label: `${MONTHS[month]} ${year}` };
 }
 
 export function getCardStatementSchedule(card: CreditCard | undefined, date: string) {
   const transactionDate = new Date(date);
   if (!card || Number.isNaN(transactionDate.getTime())) return null;
   return deriveStatementCycle({ transactionDate, statementDay: card.statementDay, paymentDueDay: card.paymentDueDay });
+}
+
+export function matchesCardStatementSchedule(
+  schedule: ReturnType<typeof getCardStatementSchedule>, month: string, year: string, dueDate: string,
+) {
+  return schedule !== null
+    && Number(month) === schedule.statementMonth
+    && Number(year) === schedule.statementYear
+    && dueDate === toDateInputValue(schedule.paymentDueDate.toISOString());
 }
 
 /**
@@ -198,10 +215,12 @@ export function parseCreditPeriodFilter(
     return month >= 1 && month <= 12 ? { month: month - 1, year } : { year };
   }
   if (saved === "all") return { month: -1, year };
-  const match = /^(\d{4})-(\d{2})$/.exec(saved ?? "");
+  const match = /^(\d{4})-(all|\d{2})$/.exec(saved ?? "");
   const savedMonth = match ? Number.parseInt(match[2], 10) : 0;
   const savedYear = match ? parseStatementYear(match[1]) : undefined;
-  if (savedMonth < 1 || savedMonth > 12 || savedYear === undefined) return { year };
+  if (savedYear === undefined) return { year };
+  if (match?.[2] === "all") return { month: -1, year: year ?? savedYear };
+  if (savedMonth < 1 || savedMonth > 12) return { year };
   return { month: savedMonth - 1, year: year ?? savedYear };
 }
 

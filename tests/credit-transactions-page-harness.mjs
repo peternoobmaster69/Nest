@@ -56,7 +56,7 @@ export async function createCreditTransactionsHarness() {
     fixtures.set("GET /api/budgets", [budgetFixture({ isActive: true }), budgetFixture({ id: "card-fund", name: "Card fund", isActive: true, availableCents: 1200 }), budgetFixture({ id: "travel", accountId: "bank-joint", name: "Travel", isActive: true })]);
     fixtures.set("GET /api/receivables/summary", { totalCents: 0 });
     fixtures.set("GET /api/credit-transactions", creditResponse());
-    fixtures.set("GET /api/credit-transactions/payment-due", { months: [{ statementMonth: 10, paymentDueDate: "2026-10-20T00:00:00.000Z" }] });
+    fixtures.set("GET /api/credit-transactions/payment-due", { availableYears: Array.from({length: 81}, (_, index) => 2100 - index), availableMonths: Array.from({length: 12}, (_, index) => index + 1), months: [{ statementMonth: 10, paymentDueDate: "2026-10-20T00:00:00.000Z" }] });
     fixtures.set("POST /api/ai/smart-review", { suggestions: [suggestionFixture()], providerStatus: "READY", generatedAt: "2026-10-11T00:00:00.000Z" });
     client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: 0 } } });
     refetchOnInvalidation = true;
