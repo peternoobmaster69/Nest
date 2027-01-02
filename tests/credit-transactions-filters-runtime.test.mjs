@@ -9,7 +9,13 @@ const expectFilter = async fields => ui.waitFor(() => {
 });
 const selectYear = (view, year) => {
   ui.fireEvent.click(view.getByRole("button", { name: "Statement year", exact: true }));
-  ui.fireEvent.click(ui.within(view.getByRole("group", { name: "Statement years" })).getByRole("button", { name: String(year), exact: true }));
+  const years = ui.within(view.getByRole("group", { name: "Statement years" }));
+  const target = years.getByRole("checkbox", { name: String(year), exact: true });
+  if (!target.checked) ui.fireEvent.click(target);
+  for (const checkbox of years.getAllByRole("checkbox", { checked: true })) {
+    if (checkbox !== target) ui.fireEvent.click(checkbox);
+  }
+  ui.fireEvent.click(years.getByRole("button", { name: "Done", exact: true }));
 };
 const cardTrigger = view => view.container.querySelector(".cct-mobile-card-trigger");
 const cardOptions = view => ui.within(view.getByRole("group", { name: "Credit cards" }));
@@ -149,7 +155,7 @@ test("the year selector bounds the month picker and loads due dates for the sele
   await loaded(view);
   const month = view.getByRole("button", { name: "Statement month", exact: true });
   selectYear(view, "2023");
-  await expectFilter({ month: "10", year: "2023" });
+  await expectFilter({ month: null, year: "2023" });
   ui.fireEvent.click(month);
   const months = ui.within(view.getByRole("group", { name: "Statement months" }));
   assert.equal(months.getAllByRole("button").length, 13);
@@ -181,7 +187,6 @@ test("mobile filters use native buttons and restore keyboard focus after selecti
   for (const { getTrigger, groupName, choiceName, key, filter } of [
     { getTrigger: () => cardTrigger(view), groupName: "Credit cards", choiceName: /Travel card/, key: "{Enter}", filter: { cardId: "card-two" } },
     { getTrigger: () => view.getByRole("button", { name: "Statement month", exact: true }), groupName: "Statement months", choiceName: "Dec 2026", key: " ", filter: { month: "12", year: "2026" } },
-    { getTrigger: () => view.getByRole("button", { name: "Statement year", exact: true }), groupName: "Statement years", choiceName: "2025", key: "{Enter}", filter: { month: "12", year: "2025" } },
   ]) {
     const trigger = getTrigger();
     trigger.focus();
@@ -341,7 +346,59 @@ test("year options exclude empty years and an empty current year falls back to t
   await expectFilter({ month: null, year: "2026" });
   const year = view.getByRole("button", { name: "Statement year", exact: true });
   ui.fireEvent.click(year);
-  assert.deepEqual(ui.within(view.getByRole("group", { name: "Statement years" })).getAllByRole("button").map(button => button.textContent), ["2026", "2024"]);
-  ui.fireEvent.click(ui.within(view.getByRole("group", { name: "Statement years" })).getByRole("button", { name: "2024" }));
-  await expectFilter({ month: null, year: "2024" });
+  const options = ui.within(view.getByRole("group", { name: "Statement years" }));
+  assert.deepEqual(options.getAllByRole("checkbox").map(input => input.closest("label").textContent), ["2026", "2024"]);
+  ui.fireEvent.click(options.getByRole("checkbox", { name: "2024" }));
+  await expectFilter({ month: null, year: null, years: "2026,2024" });
+});
+
+
+test("year checkboxes combine selected years, keep their months distinct, and close with Done", async () => {
+  fixtures.set("GET /api/credit-transactions/payment-due", ({ url }) => Response.json({ availableYears: [2026, 2025], availableMonths: [10], months: [{ statementMonth: 10, paymentDueDate: `${url.searchParams.get("year")}-11-02` }] }));
+  const view = show();
+  await loaded(view);
+  const trigger = view.getByRole("button", { name: "Statement year", exact: true });
+  trigger.focus();
+  await ui.user.keyboard("{Enter}");
+  const options = ui.within(view.getByRole("group", { name: "Statement years" }));
+  assert.equal(options.getByRole("checkbox", { name: "2026" }).disabled, true);
+  options.getByRole("checkbox", { name: "2025" }).focus();
+  await ui.user.keyboard(" ");
+  await expectFilter({ year: null, years: "2026,2025", month: null });
+  assert.equal(trigger.textContent, "2 years");
+  assert.equal(trigger.getAttribute("aria-expanded"), "true");
+  assert.match(document.cookie, /nest_credit_tx_years=2026%2C2025/);
+  const rail = ui.within(view.container.querySelector(".cct-month-tabs"));
+  await ui.waitFor(() => assert.deepEqual(rail.getAllByRole("button").map(button => button.textContent), ["Oct 2025", "Oct 2026"]));
+  ui.fireEvent.click(options.getByRole("button", { name: "Done" }));
+  assert.equal(document.activeElement, trigger);
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
+  ui.fireEvent.click(rail.getByRole("button", { name: "Oct 2025" }));
+  await expectFilter({ year: "2025", years: null, month: "10" });
+  ui.fireEvent.click(view.getByRole("button", { name: "All", exact: true }));
+  await expectFilter({ year: null, years: "2026,2025", month: null });
+  ui.fireEvent.click(trigger);
+  ui.fireEvent.click(ui.within(view.getByRole("group", { name: "Statement years" })).getByRole("checkbox", { name: "2026" }));
+  await expectFilter({ year: "2025", years: null, month: null });
+  assert.equal(ui.within(view.getByRole("group", { name: "Statement years" })).getByRole("checkbox", { name: "2025" }).disabled, true);
+  await ui.user.keyboard("{Escape}");
+  assert.equal(document.activeElement, trigger);
+});
+
+test("multi-year preferences restore together and explicit URL years take priority", async () => {
+  document.cookie = "nest_credit_tx_years=2026%2C2025; Path=/";
+  document.cookie = "nest_credit_tx_month=2026-all; Path=/";
+  setUrl("");
+  const view = show();
+  await loaded(view);
+  await expectFilter({ years: "2026,2025", year: null, month: null });
+  assert.equal(view.getByRole("button", { name: "Statement year", exact: true }).textContent, "2 years");
+});
+
+test("URL year selections override saved years and reject malformed year lists", async () => {
+  document.cookie = "nest_credit_tx_years=2026%2C2025; Path=/";
+  setUrl("cardId=card-one&month=all&years=2024,2023");
+  const view = show();
+  await loaded(view);
+  await expectFilter({ years: "2024,2023", year: null, month: null });
 });

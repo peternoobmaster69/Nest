@@ -11373,7 +11373,23 @@ html[data-mobile-more-open="true"] .scroll-to-top-button {
 .cct-year-dropdown {
   right: 0;
   left: auto;
-  width: 160px;
+  width: 180px;
+}
+
+.cct-year-option {
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.cct-year-option input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--brand-500);
+}
+
+.cct-year-done {
+  width: 100%;
+  margin-top: 4px;
 }
 
 .cct-period-bar {
