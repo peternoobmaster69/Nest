@@ -28,7 +28,7 @@ const { SettingsPage } = require("../components/settings-page.tsx");
 const { CollaboratorsPage } = require("../components/collaborators-page.tsx");
 const { ConfirmDialogProvider } = require("../components/confirm-dialog.tsx");
 
-const card = { id: "card-one", cardName: "Daily card", bankName: "DBS", last4Digit: "1234" };
+const card = { id: "card-one", cardName: "Daily card", bankName: "DBS", last4Digit: "1234", statementDay: 15, paymentDueDay: 20 };
 const rewardProps = { initialCreditCards: [], initialFrequentFlyers: [], initialHotelRewards: [], initialConversions: [], availableCards: [] };
 
 let client;
@@ -53,7 +53,7 @@ beforeEach(() => {
     ["/api/receivables", []],
     ["/api/receivables/summary", { totalCents: 0 }],
     ["/api/credit-transactions", { transactions: [], cardCounts: [], total: 0, page: 1, limit: 50, hasMore: false, nextCursor: null, summary: { totalAmountCents: 0, unaccountedAmountCents: 0, earliestPaymentDueDate: null } }],
-    ["/api/credit-transactions/payment-due", { months: [] }],
+    ["/api/credit-transactions/payment-due", { availableYears: [], availableMonths: [], months: [] }],
     ["/api/rewards", { creditCards: [], frequentFlyers: [], hotelRewards: [], conversions: [], cardsWithoutRewards: [] }],
     ["/api/budgets/plan", { setup: { items: [], sources: [] }, monthlyPlan: null, members: [], subAccounts: [] }],
     ["/api/gmail/status", { connected: false, requiresReconnect: false, integration: null }],

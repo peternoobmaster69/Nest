@@ -44,7 +44,7 @@ test("cross-origin statement due-date changes cannot update the workspace", asyn
 });
 
 test("payment-due failures do not expose private database diagnostics", async () => {
-  given("creditCardTransaction.groupBy", new Error("private bank connection details"), []);
+  given("creditCardTransaction.groupBy", new Error("private bank connection details"), [], []);
   const response = await readDues();
   assert.equal(response.status, 500);
   assert.doesNotMatch(await response.text(), /private bank connection details/);
@@ -180,12 +180,13 @@ for (const year of ["", "year=", "year=unknown", "year=2019", "year=2101", "year
 
 for (const [cardQuery, expectedCard] of [["", undefined], ["&cardId=", undefined], ["&cardId=all", undefined], ["&cardId=selected", "selected"]]) {
   test(`payment-due months scope empty results to the workspace for ${cardQuery || "no card filter"}`, async () => {
-    given("creditCardTransaction.groupBy", [], []);
-    assert.deepEqual(await responseBody(await readDues(`year=2026${cardQuery}&workspaceId=private`)), { months: [] });
+    given("creditCardTransaction.groupBy", [], [], []);
+    assert.deepEqual(await responseBody(await readDues(`year=2026${cardQuery}&workspaceId=private`)), { availableYears: [], availableMonths: [], months: [] });
     const where = { workspaceId: "home", statementYear: 2026, ...(expectedCard ? { creditCardId: expectedCard } : {}) };
     assert.deepEqual(dataCalls("creditCardTransaction.groupBy"), [
       { by: ["creditCardId", "statementMonth"], where, _sum: { amountCents: true } },
       { by: ["creditCardId", "statementMonth"], where: { ...where, amountCents: { gt: 0 } }, _min: { paymentDueDate: true } },
+      { by: ["statementYear"], where: { workspaceId: "home", ...(expectedCard ? { creditCardId: expectedCard } : {}) }, orderBy: { statementYear: "desc" } },
     ]);
     assertNoWrites();
   });
@@ -202,8 +203,8 @@ test("statement months use the earliest due date across cards with positive net 
     due("later", 11, "2026-12-20"), due("earlier", 11, "2026-12-10"), due("latest", 11, "2026-12-25"), due("equal", 11, "2026-12-10"),
     due("january", 1, "2026-02-10"), due("paid", 3, "2026-04-10"), due("reversed", 4, "2026-05-10"),
     due("null", 5, "2026-06-10"), due("undated", 6, null), due("no-balance", 7, "2026-08-10"),
-  ]);
-  assert.deepEqual(await responseBody(await readDues()), { months: [
+  ], [{statementYear: 2026}, {statementYear: 2024}]);
+  assert.deepEqual(await responseBody(await readDues()), { availableYears: [2026, 2024], availableMonths: [1, 3, 4, 5, 6, 11], months: [
     { statementMonth: 1, paymentDueDate: "2026-02-10T00:00:00.000Z" },
     { statementMonth: 11, paymentDueDate: "2026-12-10T00:00:00.000Z" },
   ] });

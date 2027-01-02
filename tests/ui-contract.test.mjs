@@ -324,8 +324,8 @@ test("month dropdown identifies outstanding payment due dates", async () => {
   assert.match(component, /aria-label=\{paymentDueDate \? `\$\{month\}, payment due` : month\}/);
   assert.match(component, /className=\{`cct-mobile-period-option\$\{paymentDueTone[\s\S]*?\$\{isSelected \? " is-selected" : ""\}`\}/);
   assert.match(component, /className=\{`cct-mobile-period-due-dot \$\{paymentDueTone\}`\}/);
-  assert.match(component, /className="cct-mobile-period-picker cct-mobile-year-picker" ref=\{mobileYearPickerRef\}/);
-  assert.match(component, /aria-expanded=\{isMobileYearPickerOpen\}[\s\S]*?statementYearOptions\.map\(\(year\)/);
+  assert.match(component, /\[null, \.\.\.periodOptions\.toReversed\(\)\]\.map\(\(period\)/);
+  assert.match(component, /periodOptions\.map\(\(period\) => \([\s\S]*?data-period=\{period\.key\}[\s\S]*?\{period\.label\}/);
   assert.doesNotMatch(component, /cct-month-select|cct-month-option-due/);
   assert.match(route, /by: \["creditCardId", "statementMonth"\][\s\S]*?_sum: \{ amountCents: true \}/);
   assert.match(route, /amountCents: \{ gt: 0 \}[\s\S]*?_min: \{ paymentDueDate: true \}/);
@@ -335,7 +335,6 @@ test("month dropdown identifies outstanding payment due dates", async () => {
   assert.match(styles, /\.cct-mobile-period-due-dot\.is-due-soon\s*\{[^}]*background:\s*var\(--warning\)/s);
   assert.match(styles, /\.cct-mobile-period-due-dot\.is-due-later\s*\{[^}]*background:\s*var\(--success\)/s);
   assert.match(styles, /\.cct-mobile-period-dropdown\s*\{[^}]*max-height:\s*min\(55dvh, 440px\)[^}]*overflow-y:\s*auto/s);
-  assert.match(styles, /\.cct-mobile-year-dropdown\s*\{[^}]*right:\s*0[^}]*width:\s*min\(180px/s);
 });
 
 test("all modal families use the centered viewport contract", async () => {

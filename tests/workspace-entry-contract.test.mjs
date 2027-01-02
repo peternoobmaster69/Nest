@@ -40,9 +40,9 @@ test("workspace-scoped notifications and emails route to the exact card statemen
   assert.match(creditTransactions, /searchParams\.get\("year"\)/);
   const creditView = await source("lib/credit-transaction-view.ts");
   assert.match(creditView, /queryMonth === "all" \|\| queryMonth === "-1"/);
-  assert.match(creditTransactions, /parseCreditMonthFilter\(queryMonth, savedMonth\)/);
-  assert.match(creditTransactions, /if \(month !== undefined\) setSelectedMonth\(month\)/);
-  assert.match(creditTransactions, /setSelectedMonth\(-1\)/);
+  assert.match(creditTransactions, /parseCreditPeriodFilter\(queryMonth, queryYear, savedPeriod\)/);
+  assert.match(creditTransactions, /if \(period.month !== undefined\) setSelectedMonth\(period.month\)/);
+  assert.match(creditTransactions, /setSelectedMonth\(period \? period\.month : -1\)/);
 });
 
 test("sign-in preserves the workspace entry callback", async () => {

@@ -33,13 +33,13 @@ export async function GET(request: Request) {
     }
 
     const { cardId, year } = parsed.data;
-    const where = {
+    const cardWhere = {
       workspaceId,
-      statementYear: year,
       ...(cardId && cardId !== "all" ? { creditCardId: cardId } : {}),
     };
+    const where = { ...cardWhere, statementYear: year };
 
-    const [balances, dueDates] = await Promise.all([
+    const [balances, dueDates, years] = await Promise.all([
       prisma.creditCardTransaction.groupBy({
         by: ["creditCardId", "statementMonth"],
         where,
@@ -52,6 +52,11 @@ export async function GET(request: Request) {
           amountCents: { gt: 0 },
         },
         _min: { paymentDueDate: true },
+      }),
+      prisma.creditCardTransaction.groupBy({
+        by: ["statementYear"],
+        where: cardWhere,
+        orderBy: { statementYear: "desc" },
       }),
     ]);
 
@@ -75,6 +80,8 @@ export async function GET(request: Request) {
     }
 
     return NextResponse.json({
+      availableYears: years.map((entry) => entry.statementYear),
+      availableMonths: [...new Set(balances.map((entry) => entry.statementMonth))].sort((a, b) => a - b),
       months: Array.from(earliestDueDateByMonth.entries())
         .sort(([monthA], [monthB]) => monthA - monthB)
         .map(([statementMonth, paymentDueDate]) => ({

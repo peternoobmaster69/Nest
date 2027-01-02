@@ -1,3 +1,4 @@
+import { deriveStatementCycle } from "@/lib/credit-card-statement-cycle";
 import type { SmartReviewAction, SmartReviewSuggestion } from "@/lib/ai/smart-review-types";
 
 export type CreditCard = {
@@ -5,6 +6,8 @@ export type CreditCard = {
   cardName: string;
   bankName: string | null;
   last4Digit: string;
+  statementDay: number;
+  paymentDueDay: number;
 };
 
 export type CreditCardTransaction = {
@@ -73,6 +76,8 @@ export type CreditCardPaymentResponse = {
 };
 
 export type PaymentDueMonthsResponse = {
+  availableMonths: number[];
+  availableYears: number[];
   months: Array<{
     statementMonth: number;
     paymentDueDate: string;
@@ -93,12 +98,53 @@ export function getAmountToneClass(valueCents: number) {
   return "zero";
 }
 
-export function formatDate(dateStr: string): string {
-  const date = new Date(dateStr);
-  return `${date.getDate()} ${MONTHS[date.getMonth()]}`;
+export type StatementPeriodOption = { year: number; month: number; key: string; label: string };
+
+export const STATEMENT_YEARS = Array.from({ length: 81 }, (_, index) => 2020 + index);
+
+export function getStatementPeriodKey(year: number, month: number) {
+  return `${year}-${String(month + 1).padStart(2, "0")}`;
 }
 
-export function getDateGroupDetails(dateStr: string) {
+export function getStatementPeriodOptions(year: number, availableMonths: number[]): StatementPeriodOption[] {
+  return availableMonths.map((statementMonth) => {
+    const month = statementMonth - 1;
+    return { year, month, key: getStatementPeriodKey(year, month), label: `${MONTHS[month]} ${year}` };
+  });
+}
+
+export function getStatementPeriodPresentation(year: number, month: number) {
+  if (month < 0) return { key: null, label: "All months" };
+  return { key: getStatementPeriodKey(year, month), label: `${MONTHS[month]} ${year}` };
+}
+
+export function getCardStatementSchedule(card: CreditCard | undefined, date: string) {
+  const transactionDate = new Date(date);
+  if (!card || Number.isNaN(transactionDate.getTime())) return null;
+  return deriveStatementCycle({ transactionDate, statementDay: card.statementDay, paymentDueDay: card.paymentDueDay });
+}
+
+export function matchesCardStatementSchedule(
+  schedule: ReturnType<typeof getCardStatementSchedule>, month: string, year: string, dueDate: string,
+) {
+  return schedule !== null
+    && Number(month) === schedule.statementMonth
+    && Number(year) === schedule.statementYear
+    && dueDate === toDateInputValue(schedule.paymentDueDate.toISOString());
+}
+
+/**
+ * Pass the statement year being viewed as `contextYear` so dates from another
+ * calendar year (a December charge on a January statement) show their year.
+ */
+export function formatDate(dateStr: string, contextYear?: number): string {
+  const date = new Date(dateStr);
+  const label = `${date.getDate()} ${MONTHS[date.getMonth()]}`;
+  if (contextYear === undefined || date.getFullYear() === contextYear) return label;
+  return `${label} ${date.getFullYear()}`;
+}
+
+export function getDateGroupDetails(dateStr: string, contextYear?: number) {
   const date = new Date(dateStr);
   if (Number.isNaN(date.getTime())) {
     return { key: dateStr, label: dateStr, dateTime: "" };
@@ -109,7 +155,7 @@ export function getDateGroupDetails(dateStr: string) {
   const day = String(date.getDate()).padStart(2, "0");
   return {
     key: `${year}-${month}-${day}`,
-    label: `${WEEKDAYS[date.getDay()]}, ${formatDate(dateStr)}`,
+    label: `${WEEKDAYS[date.getDay()]}, ${formatDate(dateStr, contextYear)}`,
     dateTime: `${year}-${month}-${day}`,
   };
 }
@@ -147,15 +193,35 @@ export function getPaymentDueLabel(days: number | null) {
   return `Payment due in ${days} days`;
 }
 
-export function parseCreditMonthFilter(queryMonth: string | null, savedMonth: string | null) {
-  if (queryMonth === "all" || queryMonth === "-1") return -1;
+function parseStatementYear(value: string | null) {
+  if (value === null || !/^\d{4}$/.test(value)) return undefined;
+  const year = Number.parseInt(value, 10);
+  return year >= 2020 && year <= 2100 ? year : undefined;
+}
+
+/**
+ * Resolves the statement period from the URL, falling back to the saved
+ * "YYYY-MM" (or "all") preference. Month -1 means every statement.
+ */
+export function parseCreditPeriodFilter(
+  queryMonth: string | null,
+  queryYear: string | null,
+  saved: string | null,
+): { month?: number; year?: number } {
+  const year = parseStatementYear(queryYear);
+  if (queryMonth === "all" || queryMonth === "-1") return { month: -1, year };
   if (queryMonth !== null) {
     const month = Number.parseInt(queryMonth, 10);
-    return month >= 1 && month <= 12 ? month - 1 : undefined;
+    return month >= 1 && month <= 12 ? { month: month - 1, year } : { year };
   }
-  if (savedMonth === null) return undefined;
-  const month = Number.parseInt(savedMonth, 10);
-  return month >= -1 && month <= 11 ? month : undefined;
+  if (saved === "all") return { month: -1, year };
+  const match = /^(\d{4})-(all|\d{2})$/.exec(saved ?? "");
+  const savedMonth = match ? Number.parseInt(match[2], 10) : 0;
+  const savedYear = match ? parseStatementYear(match[1]) : undefined;
+  if (savedYear === undefined) return { year };
+  if (match?.[2] === "all") return { month: -1, year: year ?? savedYear };
+  if (savedMonth < 1 || savedMonth > 12) return { year };
+  return { month: savedMonth - 1, year: year ?? savedYear };
 }
 
 export function getPaymentDuePresentation(sharedDate: string) {

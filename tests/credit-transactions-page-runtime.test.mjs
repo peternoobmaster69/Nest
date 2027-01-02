@@ -30,6 +30,19 @@ test("a failed list request can be retried without losing the card and period fi
   assert.ok(!view.queryByRole("heading", { name: "Failed to load transactions" }));
 });
 
+test("dates from another calendar year show their year so a statement spanning two years stays readable", async () => {
+  setUrl("cardId=card-one&month=1&year=2027&unaccounted=0");
+  fixtures.set("GET /api/credit-transactions", creditResponse([
+    creditFixture({ id: "new-year", transactionDate: "2027-01-02T00:00:00.000Z", statementMonth: 1, statementYear: 2027 }),
+    creditFixture({ id: "old-year", subject: "Year-end dinner", transactionDate: "2026-12-30T00:00:00.000Z", statementMonth: 1, statementYear: 2027 }),
+  ]));
+  const view = show();
+  await loaded(view);
+  assert.equal(row(view).getByText("2 Jan").className, "cct-tx-day");
+  assert.equal(row(view, "Year-end dinner").getByText("30 Dec 2026").className, "cct-tx-day");
+  assert.deepEqual([...view.container.querySelectorAll(".cct-date-group-row time")].map(node => node.textContent), ["Saturday, 2 Jan", "Wednesday, 30 Dec 2026"]);
+});
+
 test("the list groups transactions by date and distinguishes charges, refunds, zero amounts, and accounted rows", async () => {
   fixtures.set("GET /api/credit-transactions", creditResponse([
     creditFixture(), creditFixture({ id: "refund", subject: "Refund", amountCents: -300 }),
@@ -157,11 +170,12 @@ test("new entries can omit a due date and failed saves retain their editable val
   const form = ui.within(dialog);
   assert.equal(form.getByLabelText("Credit Card").value, "card-one");
   assert.equal(form.getByLabelText("Statement Month").value, "10");
+  change(form, "Payment Due Date", "");
   change(form, "Subject", "Lunch");
   change(form, "Amount ($)", "10");
   ui.fireEvent.submit(dialog.querySelector("form"));
   await view.findByText("Your changes were not saved");
-  assert.ok(!Object.hasOwn(writes()[0].body, "paymentDueDate"));
+  assert.equal(writes()[0].body.paymentDueDate, undefined);
   assert.equal(form.getByLabelText("Subject").value, "Lunch");
   assert.equal(form.getByRole("button", { name: "Add Transaction", exact: true }).disabled, false);
   ui.fireEvent.click(form.getByRole("button", { name: "Close Add Credit Card Transaction" }));
@@ -216,4 +230,64 @@ test("a failed deletion restores the row controls so the user can retry", async 
   await ui.waitFor(() => assert.equal(writes().length, 1));
   await ui.waitFor(() => assert.equal(view.getByRole("button", { name: "Delete transaction: Cafe" }).disabled, false));
   assert.ok(!view.container.querySelector(".cct-row-deleting"));
+});
+
+
+test("new charges follow the card schedule across December and January even while viewing an old statement", async () => {
+  setUrl("cardId=card-one&month=1&year=2025");
+  const view = show([cardFixture({ cardName: "KF", statementDay: 12, paymentDueDay: 2 }), cardFixture({ id: "card-two", cardName: "Second card", statementDay: 20, paymentDueDay: 25 })]);
+  await loaded(view);
+  ui.fireEvent.click(view.getByRole("button", { name: "Add card transaction" }));
+  const dialog = await view.findByRole("dialog", { name: "Credit card transaction" });
+  const form = ui.within(dialog);
+  assert.equal(form.getByLabelText("Statement Month").value, "10");
+  assert.equal(form.getByLabelText("Statement Year").value, "2026");
+  assert.equal(form.getByLabelText("Payment Due Date").value, "2026-11-02");
+  change(form, "Transaction Date", "2026-12-11");
+  assert.equal(form.getByLabelText("Statement Month").value, "12");
+  assert.equal(form.getByLabelText("Statement Year").value, "2026");
+  assert.equal(form.getByLabelText("Payment Due Date").value, "2027-01-02");
+  change(form, "Transaction Date", "2026-12-13");
+  assert.equal(form.getByLabelText("Statement Month").value, "1");
+  assert.equal(form.getByLabelText("Statement Year").value, "2027");
+  assert.equal(form.getByLabelText("Payment Due Date").value, "2027-02-02");
+  change(form, "Credit Card", "card-two");
+  assert.equal(form.getByLabelText("Statement Month").value, "12");
+  assert.equal(form.getByLabelText("Statement Year").value, "2026");
+  assert.equal(form.getByLabelText("Payment Due Date").value, "2026-12-25");
+});
+
+test("existing statement overrides stay intact until Use card schedule explicitly corrects them", async () => {
+  const existing = creditFixture({ transactionDate: "2026-12-11T00:00:00.000Z", statementMonth: 1, statementYear: 2026, paymentDueDate: "2027-02-02T00:00:00.000Z" });
+  fixtures.set("GET /api/credit-transactions", creditResponse([existing]));
+  fixtures.set("PATCH /api/credit-transactions/cafe", { ...existing, statementMonth: 12, paymentDueDate: "2027-01-02T00:00:00.000Z" });
+  const view = show([cardFixture({ cardName: "KF", statementDay: 12, paymentDueDay: 2 })]);
+  await loaded(view);
+  ui.fireEvent.click(view.getByRole("button", { name: "Edit transaction: Cafe" }));
+  const dialog = await view.findByRole("dialog", { name: "Credit card transaction" });
+  const form = ui.within(dialog);
+  assert.equal(form.getByLabelText("Statement Month").value, "1");
+  assert.equal(form.getByLabelText("Statement Year").value, "2026");
+  assert.equal(form.getByLabelText("Payment Due Date").value, "2027-02-02");
+  assert.match(form.getByText(/KF schedule:/).textContent, /Dec 2026.*Due 2 Jan 2027/);
+  ui.fireEvent.click(form.getByRole("button", { name: "Use card schedule" }));
+  assert.equal(form.getByLabelText("Statement Month").value, "12");
+  assert.equal(form.getByLabelText("Payment Due Date").value, "2027-01-02");
+  assert.equal(form.queryByRole("button", { name: "Use card schedule" }), null);
+  ui.fireEvent.submit(dialog.querySelector("form"));
+  await ui.waitFor(() => assert.equal(writes().length, 1));
+  assert.deepEqual(writes()[0].body, { creditCardId: "card-one", transactionDate: existing.transactionDate, paymentDueDate: "2027-01-02T00:00:00.000Z", statementMonth: 12, statementYear: 2026, amountCents: 1200, subject: "Cafe", expectedUpdatedAt: existing.updatedAt });
+});
+
+test("a background refresh cannot silently replace the revision of an open edit", async () => {
+  fixtures.set("PATCH /api/credit-transactions/cafe", Response.json({ error: "Changed elsewhere", code: "STALE_WRITE" }, { status: 409 }));
+  const view = show();
+  await loaded(view);
+  ui.fireEvent.click(view.getByRole("button", { name: "Edit transaction: Cafe" }));
+  const dialog = await view.findByRole("dialog", { name: "Credit card transaction" });
+  await ui.act(async () => client().setQueryData(cacheKey(), creditResponse([creditFixture({ updatedAt: "2026-10-11T01:00:00.000Z" })])));
+  change(ui.within(dialog), "Subject", "Unsaved draft");
+  ui.fireEvent.submit(dialog.querySelector("form"));
+  await view.findByText("A newer version is available");
+  assert.equal(writes()[0].body.expectedUpdatedAt, creditFixture().updatedAt);
 });

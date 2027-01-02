@@ -38,7 +38,8 @@ import { MutationErrorSummary } from "@/components/ui/mutation-error-summary";
 import {
   MONTHS, EMPTY_CREDIT_TRANSACTION_SUMMARY, getAmountToneClass, formatDate, getDateGroupDetails,
   toDateInputValue, toMonthEndDateInputValue, getPaymentDueTone, getPaymentDuePresentation,
-  parseCreditMonthFilter, describeCreditCard, getPaymentDueUpdateMessage,
+  parseCreditPeriodFilter, getStatementPeriodOptions, getStatementPeriodKey, getCardStatementSchedule, matchesCardStatementSchedule, getStatementPeriodPresentation, STATEMENT_YEARS,
+  type StatementPeriodOption, describeCreditCard, getPaymentDueUpdateMessage,
   getSmartReviewConfidenceLabel, getSmartReviewProposal, describeSmartReviewEffect,
   type CreditCard, type CreditCardTransaction, type CardCount, type CreditTransactionsQueryData,
   type CreditCardPaymentResponse, type PaymentDueMonthsResponse, type AppContext, type Budget,
@@ -46,6 +47,7 @@ import {
 
 const CREDIT_TX_MONTH_COOKIE = "nest_credit_tx_month";
 const CREDIT_TX_CARD_COOKIE = "nest_credit_tx_card";
+const ALL_STATEMENTS_LABEL = "All months";
 
 function focusPickerTrigger(container: HTMLElement | null) {
   container?.querySelector<HTMLButtonElement>("button[aria-expanded]")?.focus();
@@ -94,10 +96,12 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
   }, [initialCards]);
   const [selectedCardId, setSelectedCardId] = useState<string>("all");
   const [selectedMonth, setSelectedMonth] = useState<number>(new Date().getMonth());
-  const [selectedYear, setSelectedYear] = useSessionState<number>("nest:view:credit-transactions:year", new Date().getFullYear());
+  const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
   const [showUnaccountedOnly, setShowUnaccountedOnly] = useSessionState("nest:view:credit-transactions:unaccounted", false);
+  const { key: selectedPeriodKey, label: selectedPeriodLabel } = getStatementPeriodPresentation(selectedYear, selectedMonth);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTransactionId, setEditingTransactionId] = useState<string | null>(null);
+  const [editingUpdatedAt, setEditingUpdatedAt] = useState<string | null>(null);
   const [isAccountingModalOpen, setIsAccountingModalOpen] = useState(false);
   const [isReceivableModalOpen, setIsReceivableModalOpen] = useState(false);
   const [accountingTarget, setAccountingTarget] = useState<CreditCardTransaction | null>(null);
@@ -127,13 +131,13 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
   const monthTabsRef = useRef<HTMLDivElement | null>(null);
   const mobileCardPickerRef = useRef<HTMLDivElement | null>(null);
   const mobileMonthPickerRef = useRef<HTMLDivElement | null>(null);
-  const mobileYearPickerRef = useRef<HTMLDivElement | null>(null);
+  const yearPickerRef = useRef<HTMLDivElement | null>(null);
   const [isMonthTabsScrolled, setIsMonthTabsScrolled] = useState(false);
   const [canScrollCardsLeft, setCanScrollCardsLeft] = useState(false);
   const [canScrollCardsRight, setCanScrollCardsRight] = useState(false);
   const [isMobileCardPickerOpen, setIsMobileCardPickerOpen] = useState(false);
   const [isMobileMonthPickerOpen, setIsMobileMonthPickerOpen] = useState(false);
-  const [isMobileYearPickerOpen, setIsMobileYearPickerOpen] = useState(false);
+  const [isYearPickerOpen, setIsYearPickerOpen] = useState(false);
   const [mobileCardQuery, setMobileCardQuery] = useState("");
   const [isSmartReviewMode, setIsSmartReviewMode] = useSessionState("nest:view:credit-transactions:smart-review", false);
   const [dismissedSmartReviewIds, setDismissedSmartReviewIds] = useState<string[]>([]);
@@ -145,6 +149,9 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
   const [formPaymentDue, setFormPaymentDue] = useState("");
   const [formStatementMonth, setFormStatementMonth] = useState("");
   const [formStatementYear, setFormStatementYear] = useState("");
+  const formCard = sortedCards.find((card) => card.id === formCardId);
+  const formSchedule = getCardStatementSchedule(formCard, formDate);
+  const matchesCardSchedule = matchesCardStatementSchedule(formSchedule, formStatementMonth, formStatementYear, formPaymentDue);
   const [formSubject, setFormSubject] = useState("");
   const [formAmount, setFormAmount] = useState("");
   const [hydratedFiltersUrlKey, setHydratedFiltersUrlKey] = useState<string | null>(null);
@@ -155,18 +162,12 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
     const queryMonth = searchParams.get("month");
     const queryYear = searchParams.get("year");
     const queryUnaccounted = searchParams.get("unaccounted");
-    const savedMonth = readCookie(CREDIT_TX_MONTH_COOKIE);
+    const savedPeriod = readCookie(CREDIT_TX_MONTH_COOKIE);
     const savedCard = readCookie(CREDIT_TX_CARD_COOKIE);
 
-    const month = parseCreditMonthFilter(queryMonth, savedMonth);
-    if (month !== undefined) setSelectedMonth(month);
-
-    if (queryYear !== null) {
-      const parsedYear = Number.parseInt(queryYear, 10);
-      if (parsedYear >= 2020 && parsedYear <= 2100) {
-        setSelectedYear(parsedYear);
-      }
-    }
+    const period = parseCreditPeriodFilter(queryMonth, queryYear, savedPeriod);
+    if (period.month !== undefined) setSelectedMonth(period.month);
+    if (period.year !== undefined) setSelectedYear(period.year);
 
     if (queryCardId) {
       setSelectedCardId(queryCardId);
@@ -183,18 +184,18 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
 
   useUrlFilterSync({
     cardId: selectedCardId,
-    month: selectedMonth === -1 ? "all" : selectedMonth + 1,
+    month: selectedMonth >= 0 ? selectedMonth + 1 : "all",
     year: selectedYear,
     unaccounted: showUnaccountedOnly ? "1" : "0",
   }, filtersReady);
 
   useEffect(() => {
     if (!filtersReady) return;
-    writeCookie(CREDIT_TX_MONTH_COOKIE, String(selectedMonth));
-  }, [filtersReady, selectedMonth]);
+    writeCookie(CREDIT_TX_MONTH_COOKIE, selectedPeriodKey ?? `${selectedYear}-all`);
+  }, [filtersReady, selectedPeriodKey, selectedYear]);
 
   useEffect(() => {
-    if (!isMobileCardPickerOpen && !isMobileMonthPickerOpen && !isMobileYearPickerOpen) return;
+    if (!isMobileCardPickerOpen && !isMobileMonthPickerOpen && !isYearPickerOpen) return;
     const onPointerDown = (event: PointerEvent) => {
       if (event.target instanceof Node && !mobileCardPickerRef.current?.contains(event.target)) {
         setIsMobileCardPickerOpen(false);
@@ -203,18 +204,18 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
       if (event.target instanceof Node && !mobileMonthPickerRef.current?.contains(event.target)) {
         setIsMobileMonthPickerOpen(false);
       }
-      if (event.target instanceof Node && !mobileYearPickerRef.current?.contains(event.target)) {
-        setIsMobileYearPickerOpen(false);
+      if (event.target instanceof Node && !yearPickerRef.current?.contains(event.target)) {
+        setIsYearPickerOpen(false);
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         if (isMobileCardPickerOpen) focusPickerTrigger(mobileCardPickerRef.current);
         if (isMobileMonthPickerOpen) focusPickerTrigger(mobileMonthPickerRef.current);
-        if (isMobileYearPickerOpen) focusPickerTrigger(mobileYearPickerRef.current);
+        if (isYearPickerOpen) focusPickerTrigger(yearPickerRef.current);
+        setIsYearPickerOpen(false);
         setIsMobileCardPickerOpen(false);
         setIsMobileMonthPickerOpen(false);
-        setIsMobileYearPickerOpen(false);
         setMobileCardQuery("");
       }
     };
@@ -224,7 +225,7 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [isMobileCardPickerOpen, isMobileMonthPickerOpen, isMobileYearPickerOpen]);
+  }, [isMobileCardPickerOpen, isMobileMonthPickerOpen, isYearPickerOpen]);
 
   useEffect(() => {
     const element = cardBarRef.current;
@@ -271,14 +272,11 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
   }, [filtersReady, selectedCardId, sortedCards]);
 
   useEffect(() => {
-    if (selectedMonth === -1) {
-      monthTabsRef.current?.scrollTo({ left: 0, behavior: getMotionSafeScrollBehavior() });
-      return;
-    }
-    const activeMonthTab = Array.from(monthTabsRef.current?.querySelectorAll<HTMLButtonElement>("[data-month]") ?? [])
-      .find((tab) => tab.dataset.month === String(selectedMonth));
+    const tabs = Array.from(monthTabsRef.current?.querySelectorAll<HTMLButtonElement>("[data-period]") ?? []);
+    // With every statement shown, rest on the newest months rather than the oldest.
+    const activeMonthTab = tabs.find((tab) => tab.dataset.period === selectedPeriodKey) ?? tabs.at(-1);
     requestAnimationFrame(() => scrollSelectedFilterIntoView(monthTabsRef.current, activeMonthTab ?? null));
-  }, [selectedMonth]);
+  }, [selectedPeriodKey]);
 
   const context = useQuery({
     queryKey: queryKeys.key(["app-context", routeWorkspaceId]),
@@ -346,29 +344,35 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
   };
 
   const paymentDueMonths = useQuery({
-    queryKey: queryKeys.key([...paymentDueMonthsKeyPrefix, selectedCardId, selectedYear]),
+    queryKey: queryKeys.key([...paymentDueMonthsKeyPrefix, selectedCardId, selectedYear, "period-availability"]),
     queryFn: () =>
       fetchJson<PaymentDueMonthsResponse>(`/api/credit-transactions/payment-due?${new URLSearchParams({
         cardId: selectedCardId,
         year: String(selectedYear),
       }).toString()}`),
-    enabled: Boolean(context.data?.workspaceId) && sortedCards.length > 0,
+    enabled: filtersReady && Boolean(context.data?.workspaceId) && sortedCards.length > 0,
+    placeholderData: (previousData, previousQuery) => {
+      if (previousQuery?.queryKey[1] !== context.data?.workspaceId || previousQuery?.queryKey[2] !== selectedCardId) return undefined;
+      return { availableYears: previousData?.availableYears ?? [], availableMonths: [], months: [] };
+    },
     refetchInterval: 5 * 60 * 1000,
   });
+  const statementYearOptions = paymentDueMonths.data?.availableYears ?? [];
+  const periodOptions = getStatementPeriodOptions(selectedYear, paymentDueMonths.data?.availableMonths ?? []);
+  useEffect(() => {
+    if (!filtersReady || !paymentDueMonths.data || paymentDueMonths.isPlaceholderData) return;
+    const { availableYears = [], availableMonths = [] } = paymentDueMonths.data;
+    if (availableYears.length > 0 && !availableYears.includes(selectedYear)) {
+      setSelectedYear(availableYears[0]);
+      return;
+    }
+    if (selectedMonth >= 0 && !availableMonths.includes(selectedMonth + 1)) setSelectedMonth(-1);
+  }, [filtersReady, paymentDueMonths.data, paymentDueMonths.isPlaceholderData, selectedMonth, selectedYear]);
 
-  const paymentDueDateByMonth = useMemo(
-    () => new Map(
-      (paymentDueMonths.data?.months ?? []).map((entry) => [entry.statementMonth, entry.paymentDueDate]),
-    ),
-    [paymentDueMonths.data?.months],
-  );
-  const statementYearOptions = useMemo(() => {
-    const latestYear = Math.max(new Date().getFullYear() + 1, selectedYear);
-    return Array.from({ length: latestYear - 2019 }, (_, index) => latestYear - index);
-  }, [selectedYear]);
-  const selectedMonthPaymentDueDate = selectedMonth >= 0
-    ? paymentDueDateByMonth.get(selectedMonth + 1)
-    : undefined;
+  const paymentDueDateByPeriod = new Map((paymentDueMonths.data?.months ?? []).map((entry) =>
+    [getStatementPeriodKey(selectedYear, entry.statementMonth - 1), entry.paymentDueDate] as const,
+  ));
+  const selectedMonthPaymentDueDate = paymentDueDateByPeriod.get(selectedPeriodKey ?? "");
   const selectedMonthPaymentDueTone = selectedMonthPaymentDueDate
     ? getPaymentDueTone(selectedMonthPaymentDueDate)
     : "";
@@ -381,9 +385,13 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
         year: String(selectedYear),
         ...(selectedMonth >= 0 ? { month: String(selectedMonth + 1) } : {}),
       }).toString()}`),
-    enabled: Boolean(context.data?.workspaceId) && sortedCards.length > 0,
+    enabled: filtersReady && Boolean(context.data?.workspaceId) && sortedCards.length > 0,
     refetchInterval: 5 * 60 * 1000,
   });
+
+  const matchesStatementPeriod = (tx: CreditCardTransaction, year: number, month: number) => {
+    return tx.statementYear === year && (month < 0 || tx.statementMonth === month + 1);
+  };
 
   const matchesCreditTransactionsFilter = (
     tx: CreditCardTransaction,
@@ -392,9 +400,7 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
     month: number,
   ) => {
     if (cardId !== "all" && tx.creditCardId !== cardId) return false;
-    if (tx.statementYear !== year) return false;
-    if (month >= 0 && tx.statementMonth !== month + 1) return false;
-    return true;
+    return matchesStatementPeriod(tx, year, month);
   };
 
   const getCachedCreditTransaction = (id: string) => {
@@ -414,12 +420,7 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
     month: number,
   ) => {
     const shouldCount = (tx: CreditCardTransaction | null): tx is CreditCardTransaction =>
-      Boolean(
-        tx &&
-        !tx.isAllocated &&
-        tx.statementYear === year &&
-        (month < 0 || tx.statementMonth === month + 1),
-      );
+      Boolean(tx && !tx.isAllocated && matchesStatementPeriod(tx, year, month));
     const nextCounts = new Map(cardCounts.map((entry) => [entry.creditCardId, entry._count.id]));
     if (shouldCount(previousTx)) {
       nextCounts.set(previousTx.creditCardId, Math.max(0, (nextCounts.get(previousTx.creditCardId) ?? 0) - 1));
@@ -566,7 +567,7 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
     const groupsByDate = new Map<string, (typeof groups)[number]>();
 
     filteredTransactions.forEach((transaction) => {
-      const date = getDateGroupDetails(transaction.transactionDate);
+      const date = getDateGroupDetails(transaction.transactionDate, selectedYear);
       const existingGroup = groupsByDate.get(date.key);
       if (existingGroup) {
         existingGroup.transactions.push(transaction);
@@ -579,7 +580,7 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
     });
 
     return groups;
-  }, [filteredTransactions]);
+  }, [filteredTransactions, selectedYear]);
 
   const statementTotalAmountCents = transactionSummary.totalAmountCents;
   const unaccountedAmountCents = transactionSummary.unaccountedAmountCents;
@@ -953,18 +954,21 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
     },
   });
 
+  const applyCardSchedule = (cardId: string, date: string) => {
+    const schedule = getCardStatementSchedule(sortedCards.find((card) => card.id === cardId), date);
+    setFormStatementMonth(schedule ? String(schedule.statementMonth) : "");
+    setFormStatementYear(schedule ? String(schedule.statementYear) : "");
+    setFormPaymentDue(schedule ? toDateInputValue(schedule.paymentDueDate.toISOString()) : "");
+  };
+
   const openModal = () => {
-    const now = new Date();
-    setFormCardId(
-      selectedCardId !== "all"
-        ? selectedCardId
-        : sortedCards[0]?.id || "",
-    );
+    const date = toDateInputValue(new Date().toISOString());
+    const cardId = selectedCardId !== "all" ? selectedCardId : sortedCards[0]?.id || "";
+    setFormCardId(cardId);
     setEditingTransactionId(null);
-    setFormDate(now.toISOString().split("T")[0]);
-    setFormPaymentDue("");
-    setFormStatementMonth(String(selectedMonth >= 0 ? selectedMonth + 1 : now.getMonth() + 1));
-    setFormStatementYear(String(selectedYear || now.getFullYear()));
+    setEditingUpdatedAt(null);
+    setFormDate(date);
+    applyCardSchedule(cardId, date);
     setFormSubject("");
     setFormAmount("");
     setIsModalOpen(true);
@@ -977,6 +981,7 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
 
   const openEditModal = (tx: CreditCardTransaction) => {
     setEditingTransactionId(tx.id);
+    setEditingUpdatedAt(tx.updatedAt);
     setFormCardId(tx.creditCardId);
     setFormDate(toDateInputValue(tx.transactionDate));
     setFormPaymentDue(tx.paymentDueDate ? toDateInputValue(tx.paymentDueDate) : "");
@@ -1179,11 +1184,10 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
     };
 
     if (editingTransactionId) {
-      const currentTransaction = getCachedCreditTransaction(editingTransactionId);
-      if (!currentTransaction) return;
+      if (!editingUpdatedAt) return;
       updateTransaction.mutate({
         id: editingTransactionId,
-        payload: { ...payload, expectedUpdatedAt: currentTransaction.updatedAt },
+        payload: { ...payload, expectedUpdatedAt: editingUpdatedAt },
       });
       return;
     }
@@ -1214,16 +1218,15 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
     focusPickerTrigger(mobileCardPickerRef.current);
   };
 
-  const selectMobileMonth = (month: number) => {
-    setSelectedMonth(month);
-    setIsMobileMonthPickerOpen(false);
-    focusPickerTrigger(mobileMonthPickerRef.current);
+  const selectPeriod = (period: StatementPeriodOption | null) => {
+    setSelectedMonth(period ? period.month : -1);
+    if (period) setSelectedYear(period.year);
   };
 
-  const selectMobileYear = (year: number) => {
-    setSelectedYear(year);
-    setIsMobileYearPickerOpen(false);
-    focusPickerTrigger(mobileYearPickerRef.current);
+  const selectMobilePeriod = (period: StatementPeriodOption | null) => {
+    selectPeriod(period);
+    setIsMobileMonthPickerOpen(false);
+    focusPickerTrigger(mobileMonthPickerRef.current);
   };
 
   const scrollCardRail = (direction: -1 | 1) => {
@@ -1433,7 +1436,7 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
             closeMobileCardPicker();
           } else {
             setIsMobileMonthPickerOpen(false);
-            setIsMobileYearPickerOpen(false);
+            setIsYearPickerOpen(false);
             setIsMobileCardPickerOpen(true);
           }
         }}
@@ -1522,7 +1525,7 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
           className={`cct-transaction-row ${tx.isAllocated ? "allocated" : "unallocated"}${isDeleting ? " cct-row-deleting" : ""}${showReviewSuggestion ? " has-smart-review" : ""}`}
         >
           <td className="cct-tx-date" data-label="Date">
-            <span className="cct-tx-day">{formatDate(tx.transactionDate)}</span>
+            <span className="cct-tx-day">{formatDate(tx.transactionDate, selectedYear)}</span>
           </td>
           <td className="cct-tx-subject" data-label="Subject">
             <div className="cct-subject-wrapper">
@@ -1633,7 +1636,7 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
                 {reviewSuggestion.evidence.map((item) => <li key={item}>{item}</li>)}
                 {reviewSuggestion.relatedTransaction ? (
                   <li>
-                    Related: {formatDate(reviewSuggestion.relatedTransaction.transactionDate)} · {reviewSuggestion.relatedTransaction.subject}
+                    Related: {formatDate(reviewSuggestion.relatedTransaction.transactionDate, selectedYear)} · {reviewSuggestion.relatedTransaction.subject}
                   </li>
                 ) : null}
               </ul>
@@ -1853,9 +1856,52 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
     );
   }
 
+  function renderYearFilter() {
+    if (!statementYearOptions.includes(selectedYear)) return null;
+    return (
+      <div className="cct-mobile-period-picker cct-year-picker" ref={yearPickerRef}>
+        <Button
+          type="button"
+          className="cct-mobile-period-trigger cct-year-trigger"
+          aria-label="Statement year"
+          aria-expanded={isYearPickerOpen}
+          aria-controls="statement-year-options"
+          onClick={() => {
+            closeMobileCardPicker();
+            setIsMobileMonthPickerOpen(false);
+            setIsYearPickerOpen((current) => !current);
+          }}
+        >
+          <span className="cct-mobile-period-trigger-label">{selectedYear}</span>
+          <ChevronDown size={17} aria-hidden="true" />
+        </Button>
+        {isYearPickerOpen ? (
+          <fieldset id="statement-year-options" className="cct-mobile-period-dropdown cct-year-dropdown" aria-label="Statement years">
+            {statementYearOptions.map((year) => (
+              <Button
+                key={year}
+                type="button"
+                className={`cct-mobile-period-option${selectedYear === year ? " is-selected" : ""}`}
+                aria-pressed={selectedYear === year}
+                onClick={() => {
+                  setSelectedYear(year);
+                  setIsYearPickerOpen(false);
+                  focusPickerTrigger(yearPickerRef.current);
+                }}
+              >
+                <span>{year}</span>
+                {selectedYear === year ? <Check size={16} aria-hidden="true" /> : null}
+              </Button>
+            ))}
+          </fieldset>
+        ) : null}
+      </div>
+    );
+  }
+
   function renderPeriodFilters() {
     return (
-      <>
+      <div className="cct-period-filters">
         <div className="cct-mobile-period-selectors" aria-label="Statement period filters">
           <div className="cct-mobile-period-picker cct-mobile-month-picker" ref={mobileMonthPickerRef}>
             <Button
@@ -1866,13 +1912,11 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
               aria-controls="mobile-statement-month-options"
               onClick={() => {
                 closeMobileCardPicker();
-                setIsMobileYearPickerOpen(false);
+                setIsYearPickerOpen(false);
                 setIsMobileMonthPickerOpen((current) => !current);
               }}
             >
-              <span className="cct-mobile-period-trigger-label">
-                {selectedMonth >= 0 ? MONTHS[selectedMonth] : "All months"}
-              </span>
+              <span className="cct-mobile-period-trigger-label">{selectedPeriodLabel}</span>
               {selectedMonthPaymentDueTone ? (
                 <span className={`cct-mobile-period-due-dot ${selectedMonthPaymentDueTone}`} aria-hidden="true" />
               ) : (
@@ -1886,12 +1930,11 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
                 className="cct-mobile-period-dropdown cct-mobile-month-dropdown"
                 aria-label="Statement months"
               >
-                {[-1, ...MONTHS.map((_, index) => index)].map((monthIndex) => {
-                  const isAllMonths = monthIndex === -1;
-                  const month = isAllMonths ? "All months" : MONTHS[monthIndex];
-                  const paymentDueDate = isAllMonths ? undefined : paymentDueDateByMonth.get(monthIndex + 1);
+                {[null, ...periodOptions.toReversed()].map((period) => {
+                  const month = period?.label ?? ALL_STATEMENTS_LABEL;
+                  const paymentDueDate = period ? paymentDueDateByPeriod.get(period.key) : undefined;
                   const paymentDueTone = paymentDueDate ? getPaymentDueTone(paymentDueDate) : "";
-                  const isSelected = selectedMonth === monthIndex;
+                  const isSelected = (period?.key ?? null) === selectedPeriodKey;
                   return (
                     <Button
                       key={month}
@@ -1899,7 +1942,7 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
                       className={`cct-mobile-period-option${paymentDueTone ? " " + paymentDueTone : ""}${isSelected ? " is-selected" : ""}`}
                       aria-pressed={isSelected}
                       aria-label={paymentDueDate ? `${month}, payment due` : month}
-                      onClick={() => selectMobileMonth(monthIndex)}
+                      onClick={() => selectMobilePeriod(period)}
                     >
                       <span>{month}</span>
                       {paymentDueTone ? (
@@ -1918,88 +1961,33 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
               </fieldset>
             ) : null}
           </div>
-          <div className="cct-mobile-period-picker cct-mobile-year-picker" ref={mobileYearPickerRef}>
-            <Button
-              type="button"
-              className="cct-mobile-period-trigger"
-              aria-label="Statement year"
-              aria-expanded={isMobileYearPickerOpen}
-              aria-controls="mobile-statement-year-options"
-              onClick={() => {
-                closeMobileCardPicker();
-                setIsMobileMonthPickerOpen(false);
-                setIsMobileYearPickerOpen((current) => !current);
-              }}
-            >
-              <span className="cct-mobile-period-trigger-label">{selectedYear}</span>
-              <span className="cct-mobile-period-dot-space" aria-hidden="true" />
-              <ChevronDown size={17} aria-hidden="true" />
-            </Button>
-            {isMobileYearPickerOpen ? (
-              <fieldset
-                id="mobile-statement-year-options"
-                className="cct-mobile-period-dropdown cct-mobile-year-dropdown"
-                aria-label="Statement years"
-              >
-                {statementYearOptions.map((year) => {
-                  const isSelected = selectedYear === year;
-                  return (
-                    <Button
-                      key={year}
-                      type="button"
-                      className={`cct-mobile-period-option${isSelected ? " is-selected" : ""}`}
-                      aria-pressed={isSelected}
-                      onClick={() => selectMobileYear(year)}
-                    >
-                      <span>{year}</span>
-                      <span className="cct-mobile-period-dot-space" aria-hidden="true" />
-                      {isSelected ? (
-                        <Check size={16} aria-hidden="true" />
-                      ) : (
-                        <span className="cct-mobile-period-check-space" aria-hidden="true" />
-                      )}
-                    </Button>
-                  );
-                })}
-              </fieldset>
-            ) : null}
-          </div>
         </div>
         <div className="cct-period-bar">
           <div className={`cct-month-tabs-shell${isMonthTabsScrolled ? " is-scrolled" : ""}`}>
             <Button
-              data-month="-1"
               className={`cct-month-tab cct-month-tab-all ${selectedMonth === -1 ? "active" : ""}`}
-              onClick={() => setSelectedMonth(-1)}
+              title={`All statements in ${selectedYear}, newest first`}
+              onClick={() => selectPeriod(null)}
             >
               All
             </Button>
             <div ref={monthTabsRef} className="cct-month-tabs">
-              {MONTHS.map((month, idx) => (
+              {periodOptions.map((period) => (
                 <Button
-                  key={month}
-                  data-month={idx}
-                  className={`cct-month-tab ${selectedMonth === idx ? "active" : ""}`}
-                  onClick={() => setSelectedMonth(idx)}
+                  key={period.key}
+                  data-period={period.key}
+                  className={`cct-month-tab ${selectedPeriodKey === period.key ? "active" : ""}`}
+                  aria-pressed={selectedPeriodKey === period.key}
+                  onClick={() => selectPeriod(period)}
                 >
-                  {month}
+                  {period.label}
                 </Button>
               ))}
             </div>
           </div>
-          <div className="cct-year-picker">
-            <label className="label" htmlFor="credit-transactions-year">Statement Year</label>
-            <NumericCalculatorInput
-              id="credit-transactions-year"
-              min="2020"
-              max="2100"
-              allowDecimal={false}
-              value={selectedYear}
-              onValueChange={(value) => setSelectedYear(Number.parseInt(value || String(new Date().getFullYear()), 10))}
-            />
-          </div>
         </div>
-      </>
+        {renderYearFilter()}
+      </div>
     );
   }
 
@@ -2266,7 +2254,10 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
             <div className="cct-form-grid">
               <div className="form-group cct-span-2">
                 <label htmlFor="credit-transactions-form-card-id" className="label">Credit Card</label>
-                <Select id="credit-transactions-form-card-id" className="input" value={formCardId} onChange={(e) => setFormCardId(e.target.value)} required>
+                <Select id="credit-transactions-form-card-id" className="input" value={formCardId} onChange={(e) => {
+                  setFormCardId(e.target.value);
+                  applyCardSchedule(e.target.value, formDate);
+                }} required>
                   {sortedCards.map((card) => (
                     <option key={card.id} value={card.id}>
                       {card.cardName} ••{card.last4Digit}
@@ -2280,7 +2271,10 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
                   type="date"
                   className="input"
                   value={formDate}
-                  onChange={(e) => setFormDate(e.target.value)}
+                  onChange={(e) => {
+                    setFormDate(e.target.value);
+                    applyCardSchedule(formCardId, e.target.value);
+                  }}
                   required
                 />
               </div>
@@ -2306,16 +2300,28 @@ export function CreditTransactionsPage({ initialCards }: Readonly<{ initialCards
                 </div>
                 <div className="form-group">
                   <label htmlFor="credit-transactions-form-statement-year" className="label">Statement Year</label>
-                  <NumericCalculatorInput id="credit-transactions-form-statement-year"
-                    min="2020"
-                    max="2100"
-                    allowDecimal={false}
+                  <Select id="credit-transactions-form-statement-year"
+                    className="input"
                     value={formStatementYear}
-                    onValueChange={setFormStatementYear}
+                    onChange={(e) => setFormStatementYear(e.target.value)}
                     required
-                  />
+                  >
+                    {STATEMENT_YEARS.map((year) => <option key={year} value={year}>{year}</option>)}
+                  </Select>
                 </div>
               </div>
+              {formSchedule ? (
+                <div className="cct-card-schedule cct-span-2">
+                  <p>{formCard?.cardName} schedule: <strong>{MONTHS[formSchedule.statementMonth - 1]} {formSchedule.statementYear}</strong>
+                    {" · Due "}{formatDate(formSchedule.paymentDueDate.toISOString(), 0)}</p>
+                  <p>Changing the card or transaction date uses this schedule. You can override it to match your bank statement.</p>
+                  {!matchesCardSchedule ? (
+                    <Button type="button" className="btn btn-secondary" onClick={() => applyCardSchedule(formCardId, formDate)}>
+                      Use card schedule
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="form-group cct-span-2">
                 <label htmlFor="credit-transactions-form-subject" className="label">Subject</label>
                 <Input id="credit-transactions-form-subject"
