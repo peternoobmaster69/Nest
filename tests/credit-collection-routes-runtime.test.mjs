@@ -261,3 +261,24 @@ test("rule read and write failures keep their documented error messages", async 
     assert.deepEqual(await bodyOf(await saveRules([]), 500), { error: "Failed to save auto-accounting rules", message: failure instanceof Error ? failure.message : "Unknown error" });
   }
 });
+
+
+for (const years of ["", "2026,bad", "2019,2026", "2101", "2026,2026.5", "2026,".repeat(82)]) {
+  test(`credit lists reject invalid multi-year filters ${years.slice(0, 20)}`, async () => {
+    const body = await bodyOf(await read({ years }), 400);
+    assert.equal(body.code, "INVALID_REQUEST");
+    assert.deepEqual(calls, []);
+  });
+}
+
+test("multi-year credit filters scope rows, totals, and card counts to the same requested years", async () => {
+  givenCardPage([], { total: 4, sum: 1500 });
+  const body = await bodyOf(await read({ cardId: "card", years: "2025,2026,2025" }));
+  const where = { workspaceId: "home", creditCardId: "card", statementYear: { in: [2026, 2025] } };
+  assert.equal(body.total, 4);
+  assert.equal(body.summary.totalAmountCents, 1500);
+  assert.deepEqual(dataCalls("creditCardTransaction.findMany")[0].where, where);
+  assert.deepEqual(dataCalls("creditCardTransaction.count"), [{ where }]);
+  assert.deepEqual(dataCalls("creditCardTransaction.aggregate")[0].where, where);
+  assert.deepEqual(dataCalls("creditCardTransaction.groupBy")[0].where, { workspaceId: "home", isAllocated: false, statementYear: { in: [2026, 2025] } });
+});

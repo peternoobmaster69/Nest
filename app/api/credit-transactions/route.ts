@@ -1,4 +1,5 @@
 import { ApiAuthError, requireWorkspaceAccess } from "@/lib/workspace-auth";
+import { parseCreditStatementYears, getCreditTransactionYearFilter } from "@/lib/credit-statement-years";
 import { deriveStatementCycle } from "@/lib/credit-card-statement-cycle";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
@@ -18,10 +19,11 @@ const CreateTransactionSchema = z.object({
 const DEFAULT_PAGE_LIMIT = 250;
 const MAX_PAGE_LIMIT = 500;
 
-function isStatementPeriodValid(year: string | null, month: string | null) {
+function isStatementPeriodValid(year: string | null, month: string | null, years: string | null) {
   const validYear = !year || (/^\d{4}$/.test(year) && Number(year) >= 2020 && Number(year) <= 2100);
   const validMonth = !month || (/^\d{1,2}$/.test(month) && Number(month) >= 1 && Number(month) <= 12);
-  return validYear && validMonth;
+  const validYears = years === null || parseCreditStatementYears(years) !== null;
+  return validYear && validMonth && validYears;
 }
 
 export async function GET(request: Request) {
@@ -31,6 +33,8 @@ export async function GET(request: Request) {
     const cardId = searchParams.get("cardId");
     const year = searchParams.get("year");
     const month = searchParams.get("month");
+    const yearsParam = searchParams.get("years");
+    const years = parseCreditStatementYears(yearsParam);
     const pageParam = searchParams.get("page");
     const limitParam = searchParams.get("limit");
     const cursor = searchParams.get("cursor");
@@ -40,7 +44,7 @@ export async function GET(request: Request) {
         { status: 400 },
       );
     }
-    if (!isStatementPeriodValid(year, month)) {
+    if (!isStatementPeriodValid(year, month, yearsParam)) {
       return NextResponse.json(
         { error: "Invalid statement period", code: "INVALID_REQUEST" },
         { status: 400 },
@@ -53,8 +57,9 @@ export async function GET(request: Request) {
       where.creditCardId = cardId;
     }
 
-    if (year) {
-      where.statementYear = Number.parseInt(year, 10);
+    const statementYear = getCreditTransactionYearFilter(year, years);
+    if (statementYear !== undefined) {
+      where.statementYear = statementYear;
     }
 
     if (month) {
@@ -72,8 +77,8 @@ export async function GET(request: Request) {
       isAllocated: false,
     };
 
-    if (year) {
-      cardCountWhere.statementYear = Number.parseInt(year, 10);
+    if (statementYear !== undefined) {
+      cardCountWhere.statementYear = statementYear;
     }
 
     if (month) {
